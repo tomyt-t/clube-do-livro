@@ -194,7 +194,7 @@ describe('ReadingPage, the materials of the reading', () => {
       }),
     );
     expect(await screen.findByText('Duas irmãs no sertão baiano.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Editar link, sinopse e PDF' }));
+    await user.click(await screen.findByRole('button', { name: 'Editar link, sinopse e PDF' }));
 
     await user.click(screen.getByRole('radio', { name: 'Só o link' }));
     await user.type(screen.getByLabelText('Link do PDF'), 'http://drive.google.com/torto');
