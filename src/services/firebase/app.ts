@@ -3,6 +3,7 @@ import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-ch
 import {
   browserLocalPersistence,
   browserPopupRedirectResolver,
+  browserSessionPersistence,
   connectAuthEmulator,
   indexedDBLocalPersistence,
   initializeAuth,
@@ -25,6 +26,23 @@ const EMULATOR_HOST = '127.0.0.1';
 const AUTH_EMULATOR = `http://${EMULATOR_HOST}:9099`;
 const FIRESTORE_EMULATOR_PORT = 8080;
 
+/**
+ * Browsers keep at most 6 connections per host, and each tab's Firestore
+ * holds two or three open, so a third or fourth person in another tab would
+ * wait forever. Each tab reaches the emulator under a name of its own
+ * (`*.localhost` is always this machine), with connections of its own.
+ */
+function emulatorHostForTab(): string {
+  try {
+    const key = 'clube:emulador';
+    const id = sessionStorage.getItem(key) ?? Math.random().toString(36).slice(2, 8);
+    sessionStorage.setItem(key, id);
+    return `aba-${id}.localhost`;
+  } catch {
+    return EMULATOR_HOST;
+  }
+}
+
 export function initFirebase(
   config: FirebaseConfig,
   appCheckSiteKey: string | null,
@@ -42,8 +60,11 @@ export function initFirebase(
   }
 
   const auth = initializeAuth(app, {
-    // Stay signed in on this device until "Sair".
-    persistence: [indexedDBLocalPersistence, browserLocalPersistence],
+    // Stay signed in on this device until "Sair". On the emulators, each tab
+    // keeps its own person instead, to play a round as several at once.
+    persistence: emulators
+      ? [browserSessionPersistence]
+      : [indexedDBLocalPersistence, browserLocalPersistence],
     popupRedirectResolver: browserPopupRedirectResolver,
   });
   auth.languageCode = 'pt-BR';
@@ -51,7 +72,7 @@ export function initFirebase(
 
   if (emulators) {
     connectAuthEmulator(auth, AUTH_EMULATOR, { disableWarnings: true });
-    connectFirestoreEmulator(db, EMULATOR_HOST, FIRESTORE_EMULATOR_PORT);
+    connectFirestoreEmulator(db, emulatorHostForTab(), FIRESTORE_EMULATOR_PORT);
   }
 
   return { app, auth, db, emulators };
