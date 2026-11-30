@@ -155,16 +155,6 @@ export function ShrinkIcon(props: IconProps) {
   );
 }
 
-/** A page of text inside its margins: show it closer, without them. */
-export function TextCloserIcon(props: IconProps) {
-  return (
-    <Icon {...props}>
-      <path d="M5 3.5h14v17H5Z" />
-      <path d="M8.5 8.5h7M8.5 12h7M8.5 15.5h4.5" />
-    </Icon>
-  );
-}
-
 /** Two arrows passing each other: swap the order of the choices. */
 export function SwapIcon(props: IconProps) {
   return (

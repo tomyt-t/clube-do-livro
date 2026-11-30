@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 
-import { WHOLE_PAGE, type Box, type Size } from './layout';
+import type { Size } from './layout';
 import type { PdfDocument } from './pdfjs';
 import { loadPrefs, savePrefs, type ReaderPrefs } from './prefs';
-import { findTextBox } from './trim';
 
 /** How long a resize must rest before the pages are drawn again at the new size. */
 const SETTLE_MS = 120;
@@ -63,31 +62,6 @@ export function usePageSize(document: PdfDocument): Size | null {
   return size;
 }
 
-/**
- * Where the text sits on this book's pages, looked for once, the first time
- * the margins are trimmed. Null while it is being looked for.
- */
-export function useTextBox(document: PdfDocument, wanted: boolean): Box | null {
-  const [box, setBox] = useState<Box | null>(null);
-  const known = box !== null;
-  useEffect(() => {
-    if (!wanted || known) return;
-    let live = true;
-    findTextBox(document)
-      .then((found) => {
-        if (live) setBox(found);
-      })
-      .catch(() => {
-        // The book still opens: with its margins, as it is.
-        if (live) setBox(WHOLE_PAGE);
-      });
-    return () => {
-      live = false;
-    };
-  }, [document, wanted, known]);
-  return box;
-}
-
 /** How the person likes to read, remembered on this device. */
 export function useReaderPrefs(): [ReaderPrefs, (change: Partial<ReaderPrefs>) => void] {
   const [prefs, setPrefs] = useState(loadPrefs);
@@ -99,6 +73,11 @@ export function useReaderPrefs(): [ReaderPrefs, (change: Partial<ReaderPrefs>) =
     });
   }, []);
   return [prefs, change];
+}
+
+/** Whether the person asked their system for less motion. */
+export function prefersReducedMotion(): boolean {
+  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 /** How long the bars stay after showing up, before leaving the page alone. */

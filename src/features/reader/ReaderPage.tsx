@@ -130,7 +130,13 @@ export function ReaderPage() {
     void dropOtherCopies(offered);
   }, [all]);
 
-  if (cycles.status === 'loading') return <main className={styles.splash} aria-busy="true" />;
+  if (cycles.status === 'loading') {
+    return (
+      <main className={styles.splash} aria-busy="true">
+        <p className={styles.splashLabel}>Abrindo o livro</p>
+      </main>
+    );
+  }
   if (cycles.status === 'error') return <Navigate to={PATHS.reading} replace />;
 
   const cycle = cycles.value.find((candidate) => candidate.id === cycleId);

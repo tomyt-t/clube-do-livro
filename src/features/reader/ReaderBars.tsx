@@ -1,23 +1,11 @@
 import type { ReactNode } from 'react';
 
 import { cx } from '@/ui/cx';
-import {
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  ExpandIcon,
-  ShrinkIcon,
-  TextCloserIcon,
-} from '@/ui/icons';
+import { ChevronLeftIcon, ChevronRightIcon, ExpandIcon, ShrinkIcon } from '@/ui/icons';
 
-import { READER_THEMES, type ReaderPrefs, type ReaderTheme } from './prefs';
+import type { ReaderPrefs } from './prefs';
 import styles from './Reader.module.css';
 import type { Bars } from './use-reader';
-
-const THEME_NAMES: Record<ReaderTheme, string> = {
-  paper: 'Papel',
-  white: 'Claro',
-  night: 'Noite',
-};
 
 interface IconButtonProps {
   label: string;
@@ -44,29 +32,38 @@ function IconButton({ label, pressed, disabled = false, onClick, children }: Ico
   );
 }
 
-interface ThemeChoiceProps {
-  value: ReaderTheme;
-  onChange: (theme: ReaderTheme) => void;
+interface PagesChoiceProps {
+  prefs: ReaderPrefs;
+  onPrefs: (change: Partial<ReaderPrefs>) => void;
 }
 
-/** Three swatches, each the colour of its page. */
-function ThemeChoice({ value, onChange }: ThemeChoiceProps) {
+/** One page at a time or two side by side; with two, whether the page turns over. */
+function PagesChoice({ prefs, onPrefs }: PagesChoiceProps) {
   return (
-    <div className={styles.themes} role="group" aria-label="Cor da página">
-      {READER_THEMES.map((theme) => (
-        <button
-          key={theme}
-          type="button"
-          className={styles.swatch}
-          data-swatch={theme}
-          aria-label={THEME_NAMES[theme]}
-          title={THEME_NAMES[theme]}
-          aria-pressed={theme === value}
-          onClick={() => {
-            onChange(theme);
-          }}
-        />
-      ))}
+    <div className={styles.choices}>
+      <select
+        className={styles.select}
+        aria-label="Páginas na tela"
+        value={prefs.pages}
+        onChange={(event) => {
+          onPrefs({ pages: event.target.value === '2' ? 2 : 1 });
+        }}
+      >
+        <option value={1}>Uma página</option>
+        <option value={2}>Duas páginas</option>
+      </select>
+      {prefs.pages === 2 && (
+        <label className={styles.check}>
+          <input
+            type="checkbox"
+            checked={prefs.turnAnimation}
+            onChange={(event) => {
+              onPrefs({ turnAnimation: event.target.checked });
+            }}
+          />
+          Animação
+        </label>
+      )}
     </div>
   );
 }
@@ -91,7 +88,7 @@ interface TopBarProps {
   onClose: () => void;
 }
 
-/** Leaving, the book's title, and how the page looks. */
+/** Leaving, the book's title, and how the pages show. */
 export function TopBar({ bars, title, prefs, onPrefs, fullscreen, onClose }: TopBarProps) {
   return (
     <header className={cx(styles.bar, styles.top)} {...barProps(bars)}>
@@ -100,21 +97,7 @@ export function TopBar({ bars, title, prefs, onPrefs, fullscreen, onClose }: Top
         Voltar
       </button>
       <p className={styles.title}>{title}</p>
-      <ThemeChoice
-        value={prefs.theme}
-        onChange={(theme) => {
-          onPrefs({ theme });
-        }}
-      />
-      <IconButton
-        label={prefs.trim ? 'Mostrar as margens da página' : 'Aproximar o texto'}
-        pressed={prefs.trim}
-        onClick={() => {
-          onPrefs({ trim: !prefs.trim });
-        }}
-      >
-        <TextCloserIcon width={20} height={20} />
-      </IconButton>
+      <PagesChoice prefs={prefs} onPrefs={onPrefs} />
       {fullscreen.available && (
         <IconButton
           label={fullscreen.active ? 'Sair da tela cheia' : 'Tela cheia'}

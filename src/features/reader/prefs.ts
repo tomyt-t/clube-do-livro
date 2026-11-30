@@ -5,14 +5,11 @@ import type { CycleId } from '@/domain/types';
  * and the page they stopped at in each book. Kept in the browser only.
  */
 
-export type ReaderTheme = 'paper' | 'white' | 'night';
-
-export const READER_THEMES: readonly ReaderTheme[] = ['paper', 'white', 'night'];
-
 export interface ReaderPrefs {
-  theme: ReaderTheme;
-  /** Trims the page's margins, so the text shows larger. */
-  trim: boolean;
+  /** One page at a time, or two side by side like a book lying open. */
+  pages: 1 | 2;
+  /** With two pages: the page turns over on the way to the next two. */
+  turnAnimation: boolean;
   /** Opens taking the whole screen, where the browser allows. */
   fullscreen: boolean;
 }
@@ -36,12 +33,8 @@ function write(key: string, value: string) {
   }
 }
 
-function prefersDark(): boolean {
-  return typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches;
-}
-
 export function defaultPrefs(): ReaderPrefs {
-  return { theme: prefersDark() ? 'night' : 'paper', trim: true, fullscreen: true };
+  return { pages: 1, turnAnimation: true, fullscreen: true };
 }
 
 export function loadPrefs(): ReaderPrefs {
@@ -50,10 +43,12 @@ export function loadPrefs(): ReaderPrefs {
     const saved = JSON.parse(read(PREFS_KEY) ?? '{}') as Partial<
       Record<keyof ReaderPrefs, unknown>
     >;
+    const flag = (value: unknown, fallback: boolean) =>
+      typeof value === 'boolean' ? value : fallback;
     return {
-      theme: READER_THEMES.find((theme) => theme === saved.theme) ?? defaults.theme,
-      trim: typeof saved.trim === 'boolean' ? saved.trim : defaults.trim,
-      fullscreen: typeof saved.fullscreen === 'boolean' ? saved.fullscreen : defaults.fullscreen,
+      pages: saved.pages === 2 ? 2 : defaults.pages,
+      turnAnimation: flag(saved.turnAnimation, defaults.turnAnimation),
+      fullscreen: flag(saved.fullscreen, defaults.fullscreen),
     };
   } catch {
     return defaults;

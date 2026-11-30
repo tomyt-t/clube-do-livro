@@ -1,14 +1,14 @@
 /*
- * The reader takes the whole window, over everything else. Its colours are
- * its own: the page's, not the site's. On every theme the stage is the
- * colour of the page, so the book has no edges: the screen is the page.
+ * The reader takes the whole window, over everything else. The pages are the
+ * PDF's own, drawn as they are; around them, a dark stage that keeps out of
+ * the way, as in any good reader.
  */
 .reader {
-  --r-bg: #f2ead9;
-  --r-ink: #2a2620;
-  --r-ink-2: #6d6558;
-  --r-line: rgb(42 38 32 / 0.16);
-  --r-bar: rgb(242 234 217 / 0.9);
+  --r-bg: #1c1e23;
+  --r-ink: #e6e7ea;
+  --r-ink-2: #a2a6af;
+  --r-line: rgb(230 231 234 / 0.16);
+  --r-bar: rgb(28 30 35 / 0.92);
 
   position: fixed;
   inset: 0;
@@ -16,29 +16,11 @@
   overflow: hidden;
   background: var(--r-bg);
   color: var(--r-ink);
-  color-scheme: light;
+  color-scheme: dark;
   overscroll-behavior: none;
   user-select: none;
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
-}
-
-.reader[data-theme='white'] {
-  --r-bg: #ffffff;
-  --r-ink: #18191c;
-  --r-ink-2: #5c5d64;
-  --r-line: rgb(24 25 28 / 0.14);
-  --r-bar: rgb(255 255 255 / 0.92);
-}
-
-.reader[data-theme='night'] {
-  --r-bg: #0c0f15;
-  --r-ink: #d5d8df;
-  --r-ink-2: #9499a6;
-  --r-line: rgb(213 216 223 / 0.18);
-  --r-bar: rgb(12 15 21 / 0.9);
-
-  color-scheme: dark;
 }
 
 .reader :focus-visible {
@@ -88,29 +70,117 @@
   transition: none;
 }
 
+/*
+ * Two pages at a time, the leaves lie on top of each other, like the pages
+ * of a book: only the one being read shows, the ones beside it wait drawn.
+ */
+/* The pages' order stays inside the book, under the bars. */
+.track[data-stacked] {
+  isolation: isolate;
+}
+
+.track[data-stacked] .leaf {
+  transform: none;
+  transition: none;
+  will-change: auto;
+}
+
+.track[data-stacked] .leaf[data-role='aside'],
+.track[data-stacked]:not([data-turning]) .leaf[data-role='target'] {
+  visibility: hidden;
+}
+
+.track[data-stacked] .page {
+  z-index: 1;
+}
+
+/*
+ * A page turning over, in two halves of `--turn` each. Forward: the right
+ * page lifts off the spine until it stands on edge, showing the next right
+ * page under it; then the next left page comes down over the old one. Back
+ * is the same, mirrored. Only the leaves move: the pages are drawn as they are.
+ */
+.track[data-turning='forward'] [data-role='current'] .page:last-child {
+  z-index: 3;
+  transform-origin: left center;
+  animation: lift-right var(--turn) ease-in forwards;
+}
+
+.track[data-turning='forward'] [data-role='target'] .page:first-child {
+  z-index: 4;
+  transform-origin: right center;
+  animation: lay-left var(--turn) ease-out var(--turn) both;
+}
+
+.track[data-turning='forward'] [data-role='target'] .page:last-child:not(:first-child),
+.track[data-turning='back'] [data-role='target'] .page:first-child:not(:last-child) {
+  z-index: 2;
+}
+
+.track[data-turning='back'] [data-role='current'] .page:first-child {
+  z-index: 3;
+  transform-origin: right center;
+  animation: lift-left var(--turn) ease-in forwards;
+}
+
+.track[data-turning='back'] [data-role='target'] .page:last-child {
+  z-index: 4;
+  transform-origin: left center;
+  animation: lay-right var(--turn) ease-out var(--turn) both;
+}
+
+@keyframes lift-right {
+  from {
+    transform: perspective(2400px) rotateY(0deg);
+  }
+
+  to {
+    transform: perspective(2400px) rotateY(-90deg);
+  }
+}
+
+@keyframes lay-left {
+  from {
+    transform: perspective(2400px) rotateY(90deg);
+  }
+
+  to {
+    transform: perspective(2400px) rotateY(0deg);
+  }
+}
+
+@keyframes lift-left {
+  from {
+    transform: perspective(2400px) rotateY(0deg);
+  }
+
+  to {
+    transform: perspective(2400px) rotateY(90deg);
+  }
+}
+
+@keyframes lay-right {
+  from {
+    transform: perspective(2400px) rotateY(-90deg);
+  }
+
+  to {
+    transform: perspective(2400px) rotateY(0deg);
+  }
+}
+
 .page {
   position: relative;
   flex: none;
   overflow: hidden;
-  background: var(--r-bg);
+  background: #ffffff;
+  box-shadow: 0 1px 6px rgb(0 0 0 / 0.35);
 }
 
 .page canvas {
   position: absolute;
   display: block;
   max-inline-size: none;
-}
-
-/* Paper shows through the white of the page; at night, the page is turned inside out. */
-.reader[data-theme='paper'] .page canvas {
-  mix-blend-mode: multiply;
-}
-
-/* Inverted, the white of the page is black and vanishes into the stage; the text is dimmed a little. */
-.reader[data-theme='night'] .page canvas {
-  filter: invert(1) hue-rotate(180deg);
-  mix-blend-mode: screen;
-  opacity: 0.86;
 }
 
 /* How far into the book, as a hairline along the bottom edge. */
@@ -236,36 +306,39 @@
   opacity: 0.35;
 }
 
-.themes {
+/* One page or two, and, with two, whether the page turns over. */
+.choices {
   display: flex;
   flex: none;
-  gap: 0.4375rem;
-  padding-inline: 0.375rem;
+  gap: var(--space-3);
+  align-items: center;
 }
 
-.swatch {
-  inline-size: 1.625rem;
-  block-size: 1.625rem;
-  padding: 0;
-  border: 1px solid var(--r-ink-2);
+.select {
+  min-block-size: 2.25rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--r-line);
   border-radius: var(--radius);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-sm);
 }
 
-.swatch[data-swatch='paper'] {
-  background: #f2ead9;
+.check {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+  min-block-size: 2.75rem;
+  font-size: var(--text-sm);
+  cursor: pointer;
 }
 
-.swatch[data-swatch='white'] {
-  background: #ffffff;
-}
-
-.swatch[data-swatch='night'] {
-  background: #0c0f15;
-}
-
-.swatch[aria-pressed='true'] {
-  outline: 2px solid var(--r-ink);
-  outline-offset: 2px;
+.check input {
+  inline-size: 1rem;
+  block-size: 1rem;
+  margin: 0;
+  accent-color: var(--r-ink);
 }
 
 /* The page slider: a hairline and a square thumb, like the rest of the site. */
