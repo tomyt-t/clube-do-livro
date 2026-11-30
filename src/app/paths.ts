@@ -1,4 +1,4 @@
-/** Routes live in the URL hash (`#/votacao`), so GitHub Pages needs no rewrites. */
+/** Every page has an address of its own (`/votacao`); see `vite-plugins/spa-fallback.ts`. */
 export const PATHS = {
   reading: '/',
   election: '/votacao',

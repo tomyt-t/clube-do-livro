@@ -15,6 +15,16 @@ const container = document.getElementById('root');
 if (!container) throw new Error('Elemento #root não encontrado em index.html');
 const root = createRoot(container);
 
+/**
+ * Pages used to live in the hash (`/#/votacao`): an old link or bookmark
+ * opens the same page at its own address now.
+ */
+function upgradeHashRoute() {
+  const { hash } = window.location;
+  if (!hash.startsWith('#/')) return;
+  window.history.replaceState(null, '', `${import.meta.env.BASE_URL}${hash.slice(2)}`);
+}
+
 /** Inside another site's frame, clicks could be tricked: the club opens only on its own. */
 function isFramed(): boolean {
   try {
@@ -25,6 +35,7 @@ function isFramed(): boolean {
 }
 
 async function start() {
+  upgradeHashRoute();
   if (isFramed()) {
     root.render(<Framed />);
     return;

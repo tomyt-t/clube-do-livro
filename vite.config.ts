@@ -5,12 +5,14 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
 import { contentSecurityPolicy } from './vite-plugins/csp';
+import { spaFallback } from './vite-plugins/spa-fallback';
 
-// `base: './'` keeps asset URLs relative, so the build works under any
-// GitHub Pages sub-path (https://<user>.github.io/<repo>/) without configuration.
+// Pages have real addresses (`/votacao`), so the build must know the path the
+// site lives under: `/<repo>/` on GitHub Pages, set by the deploy workflow.
+// Anywhere else (the dev server, a custom domain) it is the root.
 export default defineConfig({
-  base: './',
-  plugins: [react(), contentSecurityPolicy()],
+  base: process.env.BASE_PATH ?? '/',
+  plugins: [react(), contentSecurityPolicy(), spaFallback()],
   server: {
     // The emulators' saves: watching them only reloads the page and, on
     // Windows, holds the files so the save cannot finish.

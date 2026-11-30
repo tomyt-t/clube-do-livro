@@ -63,7 +63,8 @@ para o Firebase:
 **Endereço do site.** Todo site do GitHub Pages de uma mesma conta divide o endereço
 `<seu-usuario>.github.io`, e com ele o armazenamento do navegador onde fica o login. Se a conta
 tem (ou vai ter) outros sites no Pages, use um **domínio próprio** para o clube, ou publique de
-uma conta ou organização só para ele.
+uma conta ou organização só para ele. Com um domínio próprio, crie também a variável
+`BASE_PATH` (passo 7) com o valor `/`: sem ela, o site espera morar em `/<repositorio>/`.
 
 ## 5. Publicar as regras de segurança
 

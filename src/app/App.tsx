@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { HashRouter, Route, Routes } from 'react-router';
+import { BrowserRouter, Route, Routes } from 'react-router';
 
 import { AccountMenu } from '@/features/auth/AccountMenu';
 import { SessionGate } from '@/features/auth/SessionGate';
@@ -28,7 +28,7 @@ export function App({ services }: { services: AppServices }) {
   return (
     <AppProviders services={services}>
       <SessionProvider>
-        <HashRouter>
+        <BrowserRouter basename={import.meta.env.BASE_URL}>
           {DemoBar && (
             <Suspense fallback={null}>
               <DemoBar />
@@ -56,7 +56,7 @@ export function App({ services }: { services: AppServices }) {
               />
             </Routes>
           </SessionGate>
-        </HashRouter>
+        </BrowserRouter>
       </SessionProvider>
     </AppProviders>
   );
