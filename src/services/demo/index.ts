@@ -5,6 +5,7 @@ import { exactChecker } from '../duplicates/same-title';
 import { createDemoAdmin } from './admin';
 import { createDemoAuth, type DemoAuthPort } from './auth';
 import { createDemoClub } from './club';
+import type { DemoContext } from './context';
 import { createDemoFlow } from './flow';
 import { DEMO_ADMIN, DEMO_PERSONAS, createDemoState } from './seed';
 import type { DemoScenario } from './scenarios';
@@ -29,10 +30,11 @@ interface DemoOptions {
  * Data resets when the page reloads.
  */
 export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
-  const context = {
+  const context: DemoContext = {
     store: new DemoStore(options.state ?? createDemoState()),
     personas: DEMO_PERSONAS,
     latencyMs: options.latencyMs ?? 0,
+    files: new Map(),
   };
   return {
     kind: 'demo',
@@ -47,6 +49,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     },
     personas: DEMO_PERSONAS,
     loadScenario: (scenario) => {
+      context.files.clear();
       context.store.update((draft) => {
         Object.assign(draft, createDemoState(new Date(), scenario), { session: draft.session });
       });

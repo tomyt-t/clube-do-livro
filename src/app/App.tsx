@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { HashRouter } from 'react-router';
+import { HashRouter, Route, Routes } from 'react-router';
 
 import { AccountMenu } from '@/features/auth/AccountMenu';
 import { SessionGate } from '@/features/auth/SessionGate';
@@ -9,6 +9,7 @@ import { CycleFlow } from '@/features/club/CycleFlow';
 import { AppProviders } from './AppProviders';
 import { AppRoutes } from './AppRoutes';
 import { AppShell } from './AppShell';
+import { PATHS } from './paths';
 import type { AppServices } from './services';
 
 import { DEMO_BUILD } from '@/services';
@@ -17,6 +18,11 @@ import { DEMO_BUILD } from '@/services';
 const DemoBar = DEMO_BUILD
   ? lazy(() => import('@/features/auth/DemoBar').then(({ DemoBar: bar }) => ({ default: bar })))
   : null;
+
+/** The book reader comes with pdf.js: fetched only when a book is opened. */
+const ReaderPage = lazy(() =>
+  import('@/features/reader/ReaderPage').then(({ ReaderPage: page }) => ({ default: page })),
+);
 
 export function App({ services }: { services: AppServices }) {
   return (
@@ -30,9 +36,25 @@ export function App({ services }: { services: AppServices }) {
           )}
           <SessionGate>
             <CycleFlow />
-            <AppShell clubName={services.config.clubName} account={<AccountMenu />}>
-              <AppRoutes />
-            </AppShell>
+            <Routes>
+              {/* The reader takes the whole window: no header, no tabs. */}
+              <Route
+                path={`${PATHS.reader}/:cycleId`}
+                element={
+                  <Suspense fallback={null}>
+                    <ReaderPage />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="*"
+                element={
+                  <AppShell clubName={services.config.clubName} account={<AccountMenu />}>
+                    <AppRoutes />
+                  </AppShell>
+                }
+              />
+            </Routes>
           </SessionGate>
         </HashRouter>
       </SessionProvider>

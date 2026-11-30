@@ -13,6 +13,7 @@ import {
   emptyClub,
   finishAs,
   settle,
+  soloRound,
   voteAs,
 } from '@/test/backend';
 
@@ -231,12 +232,133 @@ describe('the review before the vote', () => {
   });
 });
 
+describe('nominations opened while a book is being read', () => {
+  const denied = { code: 'permission-denied' };
+  const openNext = async (backend: DemoBackend) =>
+    openNominations(backend.admin, await cyclesOf(backend), null);
+
+  /** Round 1 is being read; the organizer opens round 2 without waiting for it to end. */
+  async function aheadOfTime() {
+    const backend = emptyClub();
+    const reading = await soloRound(backend);
+    const next = await openNext(backend);
+    return { backend, reading, next };
+  }
+
+  /** Júlia nominates in the round, everyone else passes: her book is chosen. */
+  async function choose(backend: DemoBackend, cycleId: string) {
+    await answerAs(backend, cycleId, 'julia', makeBook({ title: 'Livro de julia' }));
+    for (const uid of MEMBERS.filter((member) => member !== 'julia')) {
+      await answerAs(backend, cycleId, uid, null);
+    }
+    await settle(backend);
+  }
+
+  it('opens the next round and leaves the book as it is', async () => {
+    const { backend, reading, next } = await aheadOfTime();
+    expect(next).toBe('ciclo-2');
+    expect((await cycleOf(backend, next)).status).toBe('nominating');
+    expect((await cycleOf(backend, reading)).status).toBe('reading');
+    await expect(openNext(backend)).rejects.toMatchObject({ code: 'election-in-progress' });
+  });
+
+  it('queues the book it chooses and starts it once everyone finished the one before', async () => {
+    const { backend, reading, next } = await aheadOfTime();
+    await choose(backend, next);
+    expect((await cycleOf(backend, next)).status).toBe('upcoming');
+    // One round ahead at most: not while a chosen book waits its turn.
+    await expect(openNext(backend)).rejects.toMatchObject({ code: 'already-ahead' });
+
+    for (const uid of MEMBERS.slice(0, 5)) await finishAs(backend, reading, uid);
+    await settle(backend);
+    expect((await cycleOf(backend, reading)).status).toBe('reading');
+
+    await finishAs(backend, reading, 'lia');
+    await settle(backend);
+    expect((await cycleOf(backend, reading)).status).toBe('finished');
+    expect((await cycleOf(backend, next)).status).toBe('reading');
+    expect(await cyclesOf(backend)).toHaveLength(2);
+  });
+
+  it('ends the book once everyone finished it, while the round goes on', async () => {
+    const { backend, reading, next } = await aheadOfTime();
+    for (const uid of MEMBERS) await finishAs(backend, reading, uid);
+    await settle(backend);
+    expect((await cycleOf(backend, reading)).status).toBe('finished');
+    expect((await cycleOf(backend, next)).status).toBe('nominating');
+    // The round was already open: ending the book opens no other.
+    expect(await cyclesOf(backend)).toHaveLength(2);
+
+    // Nothing is being read by now, so what the round chooses starts right away.
+    await choose(backend, next);
+    expect((await cycleOf(backend, next)).status).toBe('reading');
+  });
+
+  it('keeps the end of the book for when everyone finished, unless the organizer ends it', async () => {
+    const { backend, reading, next } = await aheadOfTime();
+    backend.auth.signInAs('rafa');
+    await expect(
+      backend.flow.finishReading({ cycleId: reading, startNext: null }),
+    ).rejects.toMatchObject(denied);
+    backend.auth.signInAs('marina');
+
+    await finishCurrentReading(backend.flow, await cyclesOf(backend));
+    expect((await cycleOf(backend, reading)).status).toBe('finished');
+    expect((await cycleOf(backend, next)).status).toBe('nominating');
+  });
+
+  it('starts the chosen book when the organizer ends the one being read', async () => {
+    const { backend, reading, next } = await aheadOfTime();
+    await choose(backend, next);
+    backend.auth.signInAs('rafa');
+    await expect(backend.flow.startReading(next)).rejects.toMatchObject(denied);
+    backend.auth.signInAs('marina');
+
+    await finishCurrentReading(backend.flow, await cyclesOf(backend));
+    expect((await cycleOf(backend, reading)).status).toBe('finished');
+    expect((await cycleOf(backend, next)).status).toBe('reading');
+  });
+
+  it('starts a chosen book left waiting with nothing being read', async () => {
+    const { backend, reading, next } = await aheadOfTime();
+    await choose(backend, next);
+    await backend.flow.finishReading({ cycleId: reading, startNext: null });
+    expect((await cycleOf(backend, next)).status).toBe('upcoming');
+
+    await settle(backend);
+    expect((await cycleOf(backend, next)).status).toBe('reading');
+  });
+
+  it('keeps an early round nobody nominated in open until the book before it ends', async () => {
+    const { backend, reading, next } = await aheadOfTime();
+    for (const uid of MEMBERS) await answerAs(backend, next, uid, null);
+    // Ending it now would leave the book with nothing coming after it.
+    await expect(backend.admin.endEmptyRound(next)).rejects.toMatchObject(denied);
+
+    for (const uid of MEMBERS) await finishAs(backend, reading, uid);
+    await settle(backend);
+    expect((await cycleOf(backend, reading)).status).toBe('finished');
+    expect((await cycleOf(backend, next)).status).toBe('nominating');
+
+    await backend.admin.endEmptyRound(next);
+    expect(await openNext(backend)).toBe('ciclo-3');
+  });
+});
+
 describe('finishCurrentReading', () => {
   it('has nothing to finish when no book is being read', async () => {
     const backend = emptyClub();
-    await expect(finishCurrentReading(backend.admin, [])).rejects.toMatchObject({
+    await expect(finishCurrentReading(backend.flow, [])).rejects.toMatchObject({
       code: 'nothing-to-finish',
     });
+  });
+
+  it('opens the next round when none was opened ahead of time', async () => {
+    const backend = emptyClub();
+    const reading = await soloRound(backend);
+    await finishCurrentReading(backend.flow, await cyclesOf(backend));
+    expect((await cycleOf(backend, reading)).status).toBe('finished');
+    expect((await cycleOf(backend, 'ciclo-2')).status).toBe('nominating');
   });
 });
 

@@ -62,7 +62,36 @@ describe('toCycle', () => {
       drawnFrom: ['a', 'n1'],
       display: 'text',
       pdfUrl: null,
+      pdf: null,
+      pdfAttachedAt: null,
     });
+  });
+
+  it('reads the attached PDF, and takes a broken record for no PDF at all', () => {
+    const winner = {
+      nominationId: 'n1',
+      book: makeBook(),
+      method: 'votes',
+      decidedAt: stamp,
+      drawnFrom: [],
+      pdf: { id: 'abc', name: 'livro.pdf', size: 1_200_000, chunks: 2, pages: 96 },
+      pdfAttachedAt: stamp,
+    };
+    expect(toCycle('c3', { ...raw, winner })?.winner).toMatchObject({
+      pdf: winner.pdf,
+      pdfAttachedAt: at,
+    });
+
+    const broken = [
+      { ...winner.pdf, chunks: 0 },
+      { ...winner.pdf, chunks: 99 },
+      { ...winner.pdf, size: 'grande' },
+      { ...winner.pdf, id: '' },
+      'livro.pdf',
+    ];
+    for (const pdf of broken) {
+      expect(toCycle('c3', { ...raw, winner: { ...winner, pdf } })?.winner?.pdf).toBeNull();
+    }
   });
 
   it("reads the nominator's materials, and ignores a display it does not know", () => {

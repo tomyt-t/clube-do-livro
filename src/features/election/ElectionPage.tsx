@@ -1,4 +1,4 @@
-import { electionStep, findActiveElection } from '@/domain/cycle';
+import { electionStep, findActiveElection, findUpcoming } from '@/domain/cycle';
 import type { Cycle } from '@/domain/types';
 import { useCycles } from '@/features/club/use-club';
 import { describeError } from '@/ui/describe-error';
@@ -25,7 +25,9 @@ function ElectionOverview({ cycles }: { cycles: readonly Cycle[] }) {
   if (!election) {
     return (
       <EmptyState title="Nenhuma votação aberta">
-        As indicações da próxima leitura abrem quando todos terminarem a leitura atual.
+        {findUpcoming(cycles)
+          ? 'A próxima leitura já está escolhida. Novas indicações abrem depois que ela começar.'
+          : 'As indicações da próxima leitura abrem quando todos terminarem a leitura atual, ou antes, se quem organiza liberar.'}
       </EmptyState>
     );
   }

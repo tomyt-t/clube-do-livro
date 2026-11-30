@@ -1,8 +1,10 @@
 import { useId } from 'react';
 
 import { splitTitle } from '@/domain/book';
+import type { AfterReading } from '@/domain/cycle';
 import type { Cycle, Winner } from '@/domain/types';
 import { CHOSEN } from '@/features/club/methods';
+import { ReadHereButton } from '@/features/reader/ReadHereButton';
 import { BookCover } from '@/ui/BookCover';
 import { buttonClass } from '@/ui/button-class';
 import { cx } from '@/ui/cx';
@@ -23,6 +25,8 @@ const LONG_TITLE = 26;
 interface CurrentReadingProps {
   cycle: Cycle;
   winner: Winner;
+  /** What its end leads to, told to whoever marks "Acabei de ler!". */
+  after: AfterReading;
 }
 
 function ExternalButton({ href, label }: { href: string; label: string }) {
@@ -40,20 +44,28 @@ function ExternalButton({ href, label }: { href: string; label: string }) {
   );
 }
 
-/** The synopsis link when its text is not shown, and the reading's PDF, if any. */
-function ReadingActions({ winner, showsText }: { winner: Winner; showsText: boolean }) {
+interface ReadingActionsProps {
+  cycle: Cycle;
+  winner: Winner;
+  showsText: boolean;
+}
+
+/** The book itself, when its PDF is attached; the synopsis link when its text is not shown; a PDF kept elsewhere. */
+function ReadingActions({ cycle, winner, showsText }: ReadingActionsProps) {
   const link = showsText ? null : winner.book.synopsisUrl;
   const { pdfUrl } = materialsOf(winner);
-  if (!link && !pdfUrl) return null;
+  const attached = winner.pdf ?? null;
+  if (!link && !pdfUrl && !attached) return null;
   return (
     <div className={styles.actions}>
+      {attached && <ReadHereButton cycleId={cycle.id} />}
       {link && <ExternalButton href={link} label={withHost('Ler sinopse', link)} />}
       {pdfUrl && <ExternalButton href={pdfUrl} label={withHost('Abrir o PDF', pdfUrl)} />}
     </div>
   );
 }
 
-export function CurrentReading({ cycle, winner }: CurrentReadingProps) {
+export function CurrentReading({ cycle, winner, after }: CurrentReadingProps) {
   const titleId = useId();
   const { title, author } = splitTitle(winner.book.title);
   const synopsis = shownSynopsis(winner);
@@ -92,11 +104,11 @@ export function CurrentReading({ cycle, winner }: CurrentReadingProps) {
       </PageSide>
 
       {synopsis !== null && <ReadingSynopsis book={winner.book} text={synopsis} />}
-      <ReadingActions winner={winner} showsText={synopsis !== null} />
+      <ReadingActions cycle={cycle} winner={winner} showsText={synopsis !== null} />
       <ReadingMaterials cycle={cycle} winner={winner} />
       {cycle.status === 'reading' && (
         <PageSide>
-          <FinishedReading cycle={cycle} />
+          <FinishedReading cycle={cycle} after={after} />
         </PageSide>
       )}
     </article>

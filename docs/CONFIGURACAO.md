@@ -140,6 +140,17 @@ A partir daí o clube anda sozinho:
 
 Se alguém sumir e travar a rodada, use os botões de **Organizar** para avançar.
 
+Para o clube não esperar a leitura acabar para escolher a próxima, clique em **Liberar
+indicações**, em **Rodada**, enquanto um livro ainda é lido. A leitura continua, com o seu
+**Acabei de ler!** e o botão **Encerrar a leitura agora**, em **Leitura**. O livro escolhido nessa
+rodada espera a vez e começa quando a leitura atual terminar. Só dá para adiantar uma rodada por
+leitura.
+
+Quando a leitura escolhida é uma obra em domínio público, quem a indicou vê, na aba **Lendo**, o
+botão **Anexar PDF** (até 21,6 MB). O clube passa a ter o botão **Ler aqui**, que abre o livro
+em tela cheia. O PDF fica guardado no Firestore, sem custo no plano gratuito; pode ser trocado ou
+tirado por 24 horas e é apagado sozinho depois que a leitura seguinte termina.
+
 ## Opcionais
 
 ### Capas do Google Livros

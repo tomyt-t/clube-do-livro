@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { makeCycle } from '@/test/factories';
 
 import {
+  afterReading,
+  canEndEmptyRound,
+  canOpenNominations,
   electionStep,
   findActiveElection,
   findCurrentReading,
@@ -57,6 +60,55 @@ describe('statusAfterDecision', () => {
     expect(statusAfterDecision([reading], { number: 4 })).toBe('upcoming');
     const waiting = makeCycle({ number: 4, status: 'upcoming' });
     expect(statusAfterDecision([reading, waiting], { number: 5 })).toBe('upcoming');
+  });
+});
+
+describe('opening nominations while a book is read', () => {
+  const upcoming = makeCycle({ number: 4, status: 'upcoming' });
+
+  it('allows one round ahead of the book being read, never two', () => {
+    expect(canOpenNominations([])).toBe(true);
+    expect(canOpenNominations([finishedOne, finishedTwo])).toBe(true);
+    expect(canOpenNominations([finishedOne, reading])).toBe(true);
+    expect(canOpenNominations([reading, voting])).toBe(false);
+    expect(canOpenNominations([reading, upcoming])).toBe(false);
+  });
+
+  it('says what the end of the book leads to', () => {
+    expect(afterReading([finishedOne, reading], reading)).toEqual({
+      kind: 'opens-round',
+      number: 4,
+    });
+    expect(afterReading([reading, voting], reading)).toEqual({
+      kind: 'round-goes-on',
+      cycle: voting,
+    });
+    expect(afterReading([reading, upcoming], reading)).toEqual({
+      kind: 'starts-reading',
+      cycle: upcoming,
+    });
+  });
+});
+
+describe('canEndEmptyRound', () => {
+  const MEMBERS = 4;
+  /** Everyone answered and nobody nominated. */
+  const empty = makeCycle({ number: 4, status: 'nominating', responses: MEMBERS });
+
+  it('ends a round nobody nominated in once no book before it is being read', () => {
+    expect(canEndEmptyRound([finishedOne, empty], empty, MEMBERS)).toBe(true);
+    expect(canEndEmptyRound([{ ...reading, status: 'finished' }, empty], empty, MEMBERS)).toBe(
+      true,
+    );
+  });
+
+  it('keeps a round opened ahead of time open while the book before it is read', () => {
+    expect(canEndEmptyRound([reading, empty], empty, MEMBERS)).toBe(false);
+  });
+
+  it('never ends a round someone can still nominate in', () => {
+    const open = { ...empty, responses: MEMBERS - 1 };
+    expect(canEndEmptyRound([finishedOne, open], open, MEMBERS)).toBe(false);
   });
 });
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { makeBook, makeCycle } from '@/test/factories';
 
-import { cycleIdFor, everyone, nextFlowStep } from './flow';
+import { cycleIdFor, everyone, nextFlowStep, readyFlowSteps } from './flow';
 
 const winner = {
   nominationId: 'n1',
@@ -62,15 +62,60 @@ describe('nextFlowStep', () => {
     expect(nextFlowStep([makeCycle({ status: 'tallying' })], 6)?.kind).toBe('declare');
   });
 
-  it('ends the book once everyone finished it, unless another is queued', () => {
+  it('ends the book once everyone finished it, with or without another queued', () => {
     const reading = makeCycle({ number: 3, status: 'reading', winner, finishedReaders: 6 });
     const queued = makeCycle({ number: 4, status: 'upcoming', winner });
     expect(nextFlowStep([reading], 6)).toEqual({ kind: 'finish-reading', cycle: reading });
     expect(nextFlowStep([{ ...reading, finishedReaders: 4 }], 6)).toBeNull();
-    expect(nextFlowStep([reading, queued], 6)).toBeNull();
+    expect(nextFlowStep([reading, queued], 6)).toEqual({ kind: 'finish-reading', cycle: reading });
+    expect(nextFlowStep([{ ...reading, finishedReaders: 4 }, queued], 6)).toBeNull();
+  });
+
+  it('starts a chosen book left waiting with nothing being read', () => {
+    const over = makeCycle({ number: 3, status: 'finished', winner });
+    const queued = makeCycle({ number: 4, status: 'upcoming', winner });
+    expect(nextFlowStep([over, queued], 6)).toEqual({ kind: 'start-reading', cycle: queued });
   });
 
   it('names cycles by number', () => {
     expect(cycleIdFor(5)).toBe('ciclo-5');
+  });
+});
+
+describe('readyFlowSteps', () => {
+  const reading = makeCycle({ number: 3, status: 'reading', winner, finishedReaders: 6 });
+
+  it('moves the round and the book being read side by side', () => {
+    const voting = makeCycle({ number: 4, status: 'voting', options: ['a', 'b'], ballots: 6 });
+    expect(readyFlowSteps([reading, voting], 6)).toEqual([
+      { kind: 'close-voting', cycle: voting },
+      { kind: 'finish-reading', cycle: reading },
+    ]);
+  });
+
+  it('ends the book while the round opened ahead of time still waits for people', () => {
+    const nominating = makeCycle({ number: 4, status: 'nominating', responses: 2 });
+    expect(readyFlowSteps([reading, nominating], 6)).toEqual([
+      { kind: 'finish-reading', cycle: reading },
+    ]);
+  });
+
+  it('lets the round go on while the book is still being read', () => {
+    const unfinished = { ...reading, finishedReaders: 1 };
+    const tallying = makeCycle({ number: 4, status: 'tallying' });
+    expect(readyFlowSteps([unfinished, tallying], 6)).toEqual([
+      { kind: 'declare', cycle: tallying },
+    ]);
+    expect(readyFlowSteps([unfinished], 6)).toEqual([]);
+  });
+
+  it('clears the PDF of a book once the reading after it is over', () => {
+    const pdf = { id: 'arquivo', name: 'livro.pdf', size: 1000, chunks: 1, pages: 10 };
+    const old = makeCycle({ number: 2, status: 'finished', winner: { ...winner, pdf } });
+    const next = makeCycle({ number: 3, status: 'reading', winner, finishedReaders: 1 });
+    expect(readyFlowSteps([old, next], 6)).toEqual([]);
+    expect(readyFlowSteps([old, { ...next, status: 'finished' }], 6)).toEqual([
+      { kind: 'drop-pdf', cycle: old },
+    ]);
   });
 });

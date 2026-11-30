@@ -19,6 +19,28 @@
   color: var(--ink-2);
 }
 
+/* The nominator's PDF: what is attached, until when it can change, and the way to do it. */
+.pdf {
+  display: grid;
+  gap: var(--space-2);
+  max-inline-size: 36rem;
+  margin-block-start: var(--space-4);
+  font-size: var(--text-sm);
+}
+
+.attached {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.sending {
+  font-variant-numeric: tabular-nums;
+}
+
+.pdf .actions {
+  margin-block-start: var(--space-1);
+}
+
 .form {
   display: grid;
   gap: var(--space-3);

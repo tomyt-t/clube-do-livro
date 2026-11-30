@@ -18,18 +18,15 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { openingResults } from '@/domain/review';
 import { drawWinner } from '@/domain/draw';
 import type { DecisionMethod, NominationId, VoteResults } from '@/domain/types';
-import {
-  deleteCycle,
-  finishReading,
-  openCycle,
-  startReading,
-} from '@/services/firebase/admin-writes';
+import { deleteCycle, openCycle } from '@/services/firebase/admin-writes';
 import { toBook } from '@/services/firebase/converters';
 import {
   closeVoting,
   declareStoredWinner,
   declareWinner,
+  finishReading,
   readResults,
+  startReading,
   startVoting,
 } from '@/services/firebase/flow-writes';
 
@@ -326,9 +323,9 @@ describe('declaring a clear winner', () => {
       declare({ nominationId: N_ANA, method: 'votes', results, startReading: false }),
     );
     const db = dbAs(env, admin);
-    await assertFails(finishReading(db, CYCLE));
+    await assertFails(finishReading(db, { cycleId: CYCLE, startNext: null }));
     await assertSucceeds(startReading(db, CYCLE));
-    await assertSucceeds(finishReading(db, CYCLE));
+    await assertSucceeds(finishReading(db, { cycleId: CYCLE, startNext: null }));
   });
 
   it('takes the same checks from any member', async () => {

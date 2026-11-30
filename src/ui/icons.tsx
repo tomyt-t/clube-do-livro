@@ -137,6 +137,34 @@ export function ChevronRightIcon(props: IconProps) {
   );
 }
 
+/** Take the whole screen. */
+export function ExpandIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4.5 9.5v-5h5M14.5 4.5h5v5M19.5 14.5v5h-5M9.5 19.5h-5v-5" />
+    </Icon>
+  );
+}
+
+/** Give the screen back. */
+export function ShrinkIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M9.5 4.5v5h-5M19.5 9.5h-5v-5M14.5 19.5v-5h5M4.5 14.5h5v5" />
+    </Icon>
+  );
+}
+
+/** A page of text inside its margins: show it closer, without them. */
+export function TextCloserIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M5 3.5h14v17H5Z" />
+      <path d="M8.5 8.5h7M8.5 12h7M8.5 15.5h4.5" />
+    </Icon>
+  );
+}
+
 /** Two arrows passing each other: swap the order of the choices. */
 export function SwapIcon(props: IconProps) {
   return (

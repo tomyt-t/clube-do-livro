@@ -1,26 +1,17 @@
-import { everyone, cycleIdFor } from '@/domain/flow';
+import { everyone } from '@/domain/flow';
 import { isLetGoSettled, isReviewClear, openingResults } from '@/domain/review';
 import { decide } from '@/domain/tally';
-import type { Cycle, CycleId, CycleStatus, VoteResults } from '@/domain/types';
+import type { Cycle, VoteResults } from '@/domain/types';
 
 import type { DeclareWinnerInput, FlowPort } from '../backend';
 
-import { deny, isAdmin, pause, requireMember, type DemoContext } from './context';
-import { newDemoCycle } from './cycles';
+import { allowWhen, deny, pause, requireMember, type DemoContext } from './context';
+import { cycleIn } from './cycles';
+import { dropExpiredPdf } from './pdf';
+import { readingSteps } from './reading';
 import { isFullBallot, reviewSteps } from './review';
-import type { DemoState } from './state';
 
 /** Mirrors `firestore.rules`: a member may take a step once it is ready; the organizer always. */
-function cycleIn(state: DemoState, cycleId: CycleId, status: CycleStatus): Cycle {
-  const cycle = state.cycles[cycleId];
-  if (cycle?.status !== status) deny();
-  return cycle;
-}
-
-function allowWhen(context: DemoContext, ready: boolean) {
-  requireMember(context);
-  if (!ready && !isAdmin(context)) deny();
-}
 
 /** The declared winner and method must be what the club's rule gives. */
 function isEarned(cycle: Cycle, results: VoteResults, input: DeclareWinnerInput): boolean {
@@ -39,6 +30,8 @@ export function createDemoFlow(context: DemoContext): FlowPort {
 
   return {
     ...reviewSteps(context, members),
+    ...readingSteps(context, members),
+    dropReadingPdf: dropExpiredPdf(context),
 
     startVoting: async ({ cycleId, options, opening, votingDeadline }) => {
       await pause(context);
@@ -95,22 +88,6 @@ export function createDemoFlow(context: DemoContext): FlowPort {
           readingStartedAt: startReading ? new Date() : null,
         });
       });
-    },
-
-    finishAndOpenNext: async ({ cycleId, nextNumber }) => {
-      await pause(context);
-      const cycle = cycleIn(store.current, cycleId, 'reading');
-      allowWhen(context, everyone(cycle.finishedReaders, members()));
-      const nextId = cycleIdFor(nextNumber);
-      if (nextNumber !== cycle.number + 1 || nextId in store.current.cycles) deny();
-      store.update((state) => {
-        Object.assign(cycleIn(state, cycleId, 'reading'), {
-          status: 'finished',
-          finishedAt: new Date(),
-        });
-        state.cycles[nextId] = newDemoCycle(nextId, nextNumber, null);
-      });
-      return nextId;
     },
   };
 }

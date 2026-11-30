@@ -1,4 +1,4 @@
-import { isEmptyRoundOver } from '@/domain/cycle';
+import { canEndEmptyRound } from '@/domain/cycle';
 import { cycleIdFor } from '@/domain/flow';
 import type { Cycle, CycleId, CycleStatus } from '@/domain/types';
 
@@ -45,24 +45,11 @@ function cycleActions(asAdmin: AsAdmin) {
         delete state.cycles[cycleId];
       }),
 
-    startReading: (cycleId) =>
-      asAdmin((state) => {
-        const cycle = cycleIn(state, cycleId, ['upcoming']);
-        cycle.status = 'reading';
-        cycle.readingStartedAt = new Date();
-      }),
-
-    finishReading: (cycleId) =>
-      asAdmin((state) => {
-        const cycle = cycleIn(state, cycleId, ['reading']);
-        cycle.status = 'finished';
-        cycle.finishedAt = new Date();
-      }),
-
     endEmptyRound: (cycleId) =>
       asAdmin((state) => {
         const cycle = cycleIn(state, cycleId, ['nominating']);
-        if (!isEmptyRoundOver(cycle, state.settings.members)) deny();
+        const cycles = Object.values(state.cycles);
+        if (!canEndEmptyRound(cycles, cycle, state.settings.members)) deny();
         cycle.status = 'finished';
         cycle.finishedAt = new Date();
       }),

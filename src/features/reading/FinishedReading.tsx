@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { useBackend } from '@/app/services';
+import type { AfterReading } from '@/domain/cycle';
 import type { Cycle } from '@/domain/types';
 import { useMember } from '@/features/auth/session';
 import { useHasFinished, useMemberCount } from '@/features/club/use-club';
@@ -13,11 +14,25 @@ import { Notice } from '@/ui/Notice';
 
 import styles from './FinishedReading.module.css';
 
+/** What everyone finishing leads to, said before the member marks it. */
+const WHEN_ALL_FINISH: Record<AfterReading['kind'], string> = {
+  'opens-round': 'Quando todos terminarem, as indicações da próxima leitura abrem.',
+  'starts-reading': 'Quando todos terminarem, a próxima leitura começa.',
+  'round-goes-on': 'Quando todos terminarem, esta leitura se encerra.',
+};
+
+interface FinishedReadingProps {
+  cycle: Cycle;
+  after: AfterReading;
+}
+
 /**
  * "Acabei de ler!": once everyone has marked it, the book ends and the next
- * round of nominations opens. Others only ever see how many, never who.
+ * round of nominations opens, unless it opened ahead of time: then the round
+ * goes on, or the book it chose starts. Others only ever see how many, never
+ * who.
  */
-export function FinishedReading({ cycle }: { cycle: Cycle }) {
+export function FinishedReading({ cycle, after }: FinishedReadingProps) {
   const { club } = useBackend();
   const { user } = useMember();
   const finished = useHasFinished(cycle.id, user.uid);
@@ -73,9 +88,7 @@ export function FinishedReading({ cycle }: { cycle: Cycle }) {
           setAsking(false);
         }}
       >
-        <p>
-          Quando todos terminarem, as indicações da próxima leitura abrem. Não dá para desmarcar.
-        </p>
+        <p>{WHEN_ALL_FINISH[after.kind]} Não dá para desmarcar.</p>
         {sending.error && <Notice tone="error">{sending.error}</Notice>}
       </ConfirmDialog>
     </div>

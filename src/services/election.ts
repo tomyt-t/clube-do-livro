@@ -1,7 +1,8 @@
 import {
+  afterReading,
+  canOpenNominations,
   findActiveElection,
   findCurrentReading,
-  findUpcoming,
   nextCycleNumber,
   statusAfterDecision,
 } from '@/domain/cycle';
@@ -33,6 +34,8 @@ import type {
 
 export type ElectionErrorCode =
   | 'election-in-progress'
+  /** The round after the book being read was already opened: one ahead at most. */
+  | 'already-ahead'
   | 'no-nominations'
   | 'not-closed'
   | 'nomination-missing'
@@ -68,13 +71,17 @@ export async function openVoting(flow: FlowPort, cycle: Cycle) {
   });
 }
 
-/** The organizer opens the first round; later rounds open by themselves. */
+/**
+ * The organizer opens the first round. Later rounds open by themselves when
+ * a book ends, or the organizer opens the next one while it is still read.
+ */
 export async function openNominations(
   admin: AdminPort,
   cycles: readonly Cycle[],
   nominationDeadline: Date | null,
 ): Promise<CycleId> {
   if (findActiveElection(cycles)) throw new ElectionError('election-in-progress');
+  if (!canOpenNominations(cycles)) throw new ElectionError('already-ahead');
   return admin.openCycle({ number: nextCycleNumber(cycles), nominationDeadline });
 }
 
@@ -125,6 +132,23 @@ async function checkNominations(
   return { same: found.same.filter(fresh), unsure: found.unsure.filter(fresh) };
 }
 
+/**
+ * Ends a book. The next round opens with it, unless one was opened while it
+ * was still read: then only the book ends, and the reading that round
+ * already chose starts in the same step.
+ */
+async function endReading(flow: FlowPort, reading: Cycle, cycles: readonly Cycle[]) {
+  const after = afterReading(cycles, reading);
+  if (after.kind === 'opens-round') {
+    await flow.finishAndOpenNext({ cycleId: reading.id, nextNumber: after.number });
+    return;
+  }
+  await flow.finishReading({
+    cycleId: reading.id,
+    startNext: after.kind === 'starts-reading' ? after.cycle.id : null,
+  });
+}
+
 export async function takeFlowStep(
   flow: FlowPort,
   step: FlowStep,
@@ -151,7 +175,13 @@ export async function takeFlowStep(
       await declareResult(flow, cycle, context);
       return;
     case 'finish-reading':
-      await flow.finishAndOpenNext({ cycleId: cycle.id, nextNumber: cycle.number + 1 });
+      await endReading(flow, cycle, context.cycles);
+      return;
+    case 'start-reading':
+      await flow.startReading(cycle.id);
+      return;
+    case 'drop-pdf':
+      await flow.dropReadingPdf(cycle.id);
   }
 }
 
@@ -188,12 +218,12 @@ export async function advance(backend: Backend, step: FlowStep, cycles: readonly
   });
 }
 
-/** The organizer's manual way to end a book: the queued one starts, if any. */
-export async function finishCurrentReading(admin: AdminPort, cycles: readonly Cycle[]) {
+/**
+ * The organizer's manual way to end a book, without waiting for everyone:
+ * what follows is the same as when it ends by itself.
+ */
+export async function finishCurrentReading(flow: FlowPort, cycles: readonly Cycle[]) {
   const reading = findCurrentReading(cycles);
   if (!reading) throw new ElectionError('nothing-to-finish');
-  await admin.finishReading(reading.id);
-
-  const upcoming = findUpcoming(cycles);
-  if (upcoming) await admin.startReading(upcoming.id);
+  await endReading(flow, reading, cycles);
 }

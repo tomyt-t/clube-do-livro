@@ -1,4 +1,4 @@
-import { findCurrentReading } from '@/domain/cycle';
+import { afterReading, findActiveElection, findCurrentReading } from '@/domain/cycle';
 import type { Cycle } from '@/domain/types';
 import { useCycles } from '@/features/club/use-club';
 import { DrawGate } from '@/features/draw/DrawGate';
@@ -13,16 +13,24 @@ import { NextReadingSection } from './NextReadingSection';
 
 function ReadingOverview({ cycles }: { cycles: readonly Cycle[] }) {
   const reading = findCurrentReading(cycles);
+  // A round opened while the book is still read leads the page, so nobody
+  // misses the call to nominate (or vote) for the next one.
+  const roundFirst = reading !== null && findActiveElection(cycles) !== null;
   return (
     <>
+      {roundFirst && <NextReadingSection cycles={cycles} lead />}
       {reading?.winner ? (
-        <CurrentReading cycle={reading} winner={reading.winner} />
+        <CurrentReading
+          cycle={reading}
+          winner={reading.winner}
+          after={afterReading(cycles, reading)}
+        />
       ) : (
         <EmptyState title="Nenhuma leitura em andamento">
           Quando o clube escolher a próxima leitura, ela aparece aqui.
         </EmptyState>
       )}
-      <NextReadingSection cycles={cycles} />
+      {!roundFirst && <NextReadingSection cycles={cycles} />}
       <DrawGate cycles={cycles} />
     </>
   );

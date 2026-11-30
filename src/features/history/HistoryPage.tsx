@@ -1,4 +1,6 @@
 import { splitTitle } from '@/domain/book';
+import { readablePdf } from '@/domain/pdf';
+import type { Cycle } from '@/domain/types';
 import { useCycles } from '@/features/club/use-club';
 import { BookCover } from '@/ui/BookCover';
 import { describeError } from '@/ui/describe-error';
@@ -46,7 +48,8 @@ function Shelf({ cycles }: { cycles: readonly DecidedCycle[] }) {
   );
 }
 
-function HistoryOverview({ cycles }: { cycles: readonly DecidedCycle[] }) {
+function HistoryOverview({ all }: { all: readonly Cycle[] }) {
+  const cycles = decidedCycles(all);
   if (cycles.length === 0) {
     return (
       <EmptyState title="Nada no histórico ainda">
@@ -61,7 +64,12 @@ function HistoryOverview({ cycles }: { cycles: readonly DecidedCycle[] }) {
       </PageSide>
       <div className={styles.records}>
         {cycles.map((cycle) => (
-          <CycleRecord key={cycle.id} cycle={cycle} anchor={anchorOf(cycle)} />
+          <CycleRecord
+            key={cycle.id}
+            cycle={cycle}
+            anchor={anchorOf(cycle)}
+            readable={readablePdf(all, cycle) !== null}
+          />
         ))}
       </div>
     </>
@@ -78,7 +86,7 @@ export function HistoryPage() {
           {describeError(cycles.error)}
         </Notice>
       )}
-      {cycles.status === 'ready' && <HistoryOverview cycles={decidedCycles(cycles.value)} />}
+      {cycles.status === 'ready' && <HistoryOverview all={cycles.value} />}
     </Page>
   );
 }

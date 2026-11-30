@@ -4,12 +4,10 @@ import {
   allowEmails,
   deleteCycle,
   endEmptyRound,
-  finishReading,
   openCycle,
   revokeEmail,
   setDeadline,
   setMemberCount,
-  startReading,
 } from './admin-writes';
 import type { FirebaseServices } from './app';
 import { toAllowlistEntry } from './converters';
@@ -23,8 +21,6 @@ export function createFirebaseAdmin({ db }: FirebaseServices): AdminPort {
     openCycle: (input) => guard(openCycle(db, input)),
     setDeadline: (cycleId, field, deadline) => guard(setDeadline(db, cycleId, field, deadline)),
     deleteCycle: (cycleId) => guard(deleteCycle(db, cycleId)),
-    startReading: (cycleId) => guard(startReading(db, cycleId)),
-    finishReading: (cycleId) => guard(finishReading(db, cycleId)),
     endEmptyRound: (cycleId) => guard(endEmptyRound(db, cycleId)),
     // Counted to keep "everyone" right: only what the server confirmed.
     watchAllowlist: (subscriber) =>

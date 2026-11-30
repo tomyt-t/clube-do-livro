@@ -1,10 +1,10 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
 
 import type { ClubSettings } from '@/domain/types';
 import { createDemoBackend, createDemoState, type DemoScenario } from '@/services/demo';
-import { cycleOf, emptyClub, firstValue } from '@/test/backend';
+import { cycleOf, cyclesOf, emptyClub, firstValue } from '@/test/backend';
 import { renderAsMember } from '@/test/render';
 
 import { AdminPage } from './AdminPage';
@@ -113,8 +113,9 @@ describe('AdminPage, the round', () => {
     expect(await screen.findByText('Rodada 4: apurando')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Apurar agora' }));
-    expect(await screen.findByText('Lendo: Cem Anos de Solidão')).toBeInTheDocument();
-    // The queued book starts once the current one ends.
+    // Chosen while another book is read: it waits its turn.
+    expect(await screen.findByText(/^Próxima leitura: /)).toBeInTheDocument();
+    expect(screen.getByText('Lendo: Cem Anos de Solidão')).toBeInTheDocument();
     expect(screen.getByText(/A próxima leitura, .+, começa em seguida\./)).toBeInTheDocument();
   });
 
@@ -126,19 +127,85 @@ describe('AdminPage, the round', () => {
   });
 });
 
+describe('AdminPage, nominations while a book is being read', () => {
+  it('opens them on request, and the book goes on', async () => {
+    const { user, backend } = renderAdmin('reading');
+    expect(await screen.findByText('Rodada 4: indicações fechadas')).toBeInTheDocument();
+    expect(screen.getByText(/A próxima rodada abre quando todos terminarem\./)).toHaveTextContent(
+      '5 de 6 terminaram.',
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Liberar indicações' }));
+    await confirm(user, 'Liberar as indicações agora?', 'Liberar indicações');
+    expect(await screen.findByText('Rodada 4: indicações abertas')).toBeInTheDocument();
+
+    expect(screen.getByText('Lendo: Cem Anos de Solidão')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Encerrar a leitura agora' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Liberar indicações' })).not.toBeInTheDocument();
+    expect((await cycleOf(backend, 'ciclo-3')).status).toBe('reading');
+  });
+
+  it('still ends the book by hand, and the round goes on', async () => {
+    const { user, backend } = renderAdmin('nominating');
+    expect(await screen.findByText('Rodada 4: indicações abertas')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Encerrar a leitura agora' }));
+    await confirm(user, 'Encerrar a leitura sem esperar todos?', 'Encerrar a leitura agora');
+
+    await waitFor(() => {
+      expect(screen.queryByText('Lendo: Cem Anos de Solidão')).not.toBeInTheDocument();
+    });
+    expect(screen.getByText('Rodada 4: indicações abertas')).toBeInTheDocument();
+    expect((await cycleOf(backend, 'ciclo-3')).status).toBe('finished');
+    // The round was already open: no other one opens.
+    expect((await cyclesOf(backend)).map((cycle) => cycle.number)).not.toContain(5);
+  });
+
+  it('starts the book already chosen when the one being read ends', async () => {
+    const { user, backend } = renderAdmin('voting');
+    await user.click(await screen.findByRole('button', { name: 'Encerrar a votação agora' }));
+    await confirm(user, 'Encerrar a votação sem esperar todos?', 'Encerrar a votação agora');
+    await user.click(await screen.findByRole('button', { name: 'Apurar agora' }));
+    expect(await screen.findByText(/^Próxima leitura: /)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Encerrar a leitura agora' }));
+    await confirm(user, 'Encerrar a leitura sem esperar todos?', 'Encerrar a leitura agora');
+    // The chosen book is now the one being read, and round 5 may open early.
+    expect(await screen.findByText('Rodada 5: indicações fechadas')).toBeInTheDocument();
+    expect((await cycleOf(backend, 'ciclo-3')).status).toBe('finished');
+    expect((await cycleOf(backend, 'ciclo-4')).status).toBe('reading');
+  });
+});
+
 describe('AdminPage, a round nobody nominated in', () => {
-  it('ends it once everyone passed, leaving the next round to open', async () => {
+  /** Round 4, opened while round 3's book is read, after everyone passed. */
+  function emptyRound({ bookOver }: { bookOver: boolean }) {
     const state = createDemoState(new Date(), 'nominating');
     const cycle = state.cycles['ciclo-4'];
-    if (!cycle) throw new Error('Sem a rodada 4');
+    const before = state.cycles['ciclo-3'];
+    if (!cycle || !before) throw new Error('Sem as rodadas 3 e 4');
     Object.assign(cycle, { responses: 6, nominationIds: [] });
     state.nominations['ciclo-4'] = [];
+    if (bookOver) Object.assign(before, { status: 'finished', finishedAt: new Date() });
     const backend = createDemoBackend({ state });
-    const { user } = renderAsMember(<AdminPage />, 'marina', { backend });
+    return renderAsMember(<AdminPage />, 'marina', { backend });
+  }
+
+  it('ends it once everyone passed, leaving the next round to open', async () => {
+    const { user, backend } = emptyRound({ bookOver: true });
 
     await user.click(await screen.findByRole('button', { name: 'Encerrar a rodada' }));
     const dialog = screen.getByRole('dialog', { name: 'Encerrar a rodada sem leitura?' });
     await user.click(within(dialog).getByRole('button', { name: 'Encerrar a rodada' }));
     expect((await cycleOf(backend, 'ciclo-4')).status).toBe('finished');
+  });
+
+  it('keeps it open while the book before it is still being read', async () => {
+    const { backend } = emptyRound({ bookOver: false });
+
+    expect(await screen.findByRole('button', { name: 'Encerrar a rodada' })).toBeDisabled();
+    expect(
+      screen.getByText(/A rodada só pode ser encerrada depois que a leitura atual terminar\./),
+    ).toBeInTheDocument();
+    expect((await cycleOf(backend, 'ciclo-4')).status).toBe('nominating');
   });
 });

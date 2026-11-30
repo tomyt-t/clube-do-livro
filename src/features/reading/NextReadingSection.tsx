@@ -6,6 +6,7 @@ import type { Cycle } from '@/domain/types';
 import { useMember } from '@/features/auth/session';
 import { useHasVoted, useMemberCount, useOwnAnswer } from '@/features/club/use-club';
 import { LinkButton } from '@/ui/Button';
+import { cx } from '@/ui/cx';
 import { peopleOutOf, RESPONDED, until, VOTED } from '@/ui/format';
 
 import { nextReadingOf, type NextReading } from './next-reading';
@@ -104,16 +105,24 @@ function NextReadingLine({ next }: { next: NextReading }) {
       return (
         <Line
           headline="Nenhuma votação aberta"
-          details={['As indicações abrem quando todos terminarem a leitura atual.']}
+          details={[
+            'As indicações abrem quando todos terminarem a leitura atual, ou antes, se quem organiza liberar.',
+          ]}
         />
       );
   }
 }
 
-export function NextReadingSection({ cycles }: { cycles: readonly Cycle[] }) {
+interface NextReadingSectionProps {
+  cycles: readonly Cycle[];
+  /** Leads the page: a round runs while the book is still being read. */
+  lead?: boolean;
+}
+
+export function NextReadingSection({ cycles, lead = false }: NextReadingSectionProps) {
   const headingId = useId();
   return (
-    <section className={styles.next} aria-labelledby={headingId}>
+    <section className={cx(styles.next, lead && styles.lead)} aria-labelledby={headingId}>
       <h2 id={headingId} className={styles.label}>
         Próxima leitura
       </h2>

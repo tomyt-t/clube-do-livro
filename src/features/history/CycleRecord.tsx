@@ -6,6 +6,7 @@ import type { Nomination } from '@/domain/types';
 import { CHOSEN } from '@/features/club/methods';
 import { useMemberCount, useNominations } from '@/features/club/use-club';
 import { DrawReplay } from '@/features/draw/DrawGate';
+import { ReadHereButton } from '@/features/reader/ReadHereButton';
 import { BookCover } from '@/ui/BookCover';
 import { peopleOutOf, VOTED } from '@/ui/format';
 
@@ -45,8 +46,15 @@ function DrawNote({ cycle, nominations }: { cycle: DecidedCycle; nominations: No
   );
 }
 
+interface CycleRecordProps {
+  cycle: DecidedCycle;
+  anchor: string;
+  /** Its PDF can still be read on the site (until the reading after it is over). */
+  readable?: boolean;
+}
+
 /** One round of the club: the book it chose and how the vote went. */
-export function CycleRecord({ cycle, anchor }: { cycle: DecidedCycle; anchor: string }) {
+export function CycleRecord({ cycle, anchor, readable = false }: CycleRecordProps) {
   const headingId = useId();
   const nominations = useNominations(cycle.id);
   const members = useMemberCount();
@@ -69,6 +77,14 @@ export function CycleRecord({ cycle, anchor }: { cycle: DecidedCycle; anchor: st
           </p>
         </div>
       </header>
+      {readable && (
+        <div className={styles.read}>
+          <ReadHereButton cycleId={cycle.id} variant="secondary" compact />
+          {cycle.status === 'finished' && (
+            <p className={styles.meta}>O PDF fica aqui até a leitura seguinte terminar.</p>
+          )}
+        </div>
+      )}
       {showChart && (
         <VoteChart
           rows={chartRows(cycle, loaded)}

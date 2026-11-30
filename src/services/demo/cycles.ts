@@ -1,4 +1,14 @@
-import type { Cycle, CycleId } from '@/domain/types';
+import type { Cycle, CycleId, CycleStatus } from '@/domain/types';
+
+import { deny } from './context';
+import type { DemoState } from './state';
+
+/** The cycle, if it is at the step the change needs; refused otherwise, like the rules do. */
+export function cycleIn(state: DemoState, cycleId: CycleId, status: CycleStatus): Cycle {
+  const cycle = state.cycles[cycleId];
+  if (cycle?.status !== status) deny();
+  return cycle;
+}
 
 /** A cycle just opened: nominations open, every counter at zero. */
 export function newDemoCycle(id: CycleId, number: number, nominationDeadline: Date | null): Cycle {

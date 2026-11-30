@@ -15,6 +15,7 @@ import {
 } from '../backend';
 
 import { deny, pause, requireMember, requireSelf, type DemoContext } from './context';
+import { pdfActions } from './pdf';
 import type { DemoState } from './state';
 
 function watch<T>(
@@ -234,6 +235,8 @@ export function createDemoClub(context: DemoContext): ClubPort {
     },
 
     setReadingMaterials: (input) => setReadingMaterials(context, input),
+
+    ...pdfActions(context),
 
     castBallot: async (input) => {
       await pause(context);

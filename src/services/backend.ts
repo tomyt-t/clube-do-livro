@@ -1,5 +1,6 @@
 import type { ConflictGroup, DuplicateFindings, Merged } from '@/domain/review';
 import type {
+  AttachedPdf,
   Book,
   ClubSettings,
   Cycle,
@@ -93,6 +94,16 @@ export interface BallotInput {
   countsFirst?: boolean;
 }
 
+/** A PDF about to be attached to a reading, already opened once to count its pages. */
+export interface PdfUpload {
+  name: string;
+  bytes: Uint8Array;
+  pages: number;
+}
+
+/** How far a transfer got, from 0 to 1. */
+export type OnProgress = (fraction: number) => void;
+
 export interface ClubPort {
   watchCycles(subscriber: Subscriber<Cycle[]>): Unsubscribe;
   /** Every nomination, once the nomination call is over; refused before that. */
@@ -117,6 +128,24 @@ export interface ClubPort {
    * its nominator may set them (see `isReadingNominator`).
    */
   setReadingMaterials(input: { cycleId: CycleId; uid: MemberId } & ReadingMaterials): Promise<void>;
+  /**
+   * Attaches the reading's PDF, or replaces it. Only its nominator, and only
+   * while it can still change (see `canChangePdf`).
+   */
+  attachReadingPdf(input: {
+    cycleId: CycleId;
+    uid: MemberId;
+    file: PdfUpload;
+    onProgress?: OnProgress;
+  }): Promise<void>;
+  /** Takes the reading's PDF away; who and when as for attaching it. */
+  removeReadingPdf(input: { cycleId: CycleId; uid: MemberId }): Promise<void>;
+  /** The whole file, its stored pieces joined in order. */
+  readReadingPdf(input: {
+    cycleId: CycleId;
+    pdf: AttachedPdf;
+    onProgress?: OnProgress;
+  }): Promise<Uint8Array>;
   /** Final: a member answers once per cycle. Returns the nomination id, if any. */
   answerNominationCall(input: AnswerInput): Promise<NominationId | null>;
   /** Final and anonymous: a member votes once per cycle. */
@@ -168,6 +197,15 @@ export interface FlowPort {
   declareWinner(input: DeclareWinnerInput): Promise<void>;
   /** Ends the book everyone finished and opens the next round, in one step. */
   finishAndOpenNext(input: { cycleId: CycleId; nextNumber: number }): Promise<CycleId>;
+  /**
+   * Ends the book when its next round was opened ahead of time. The reading
+   * that round already chose (`startNext`) starts in the same step.
+   */
+  finishReading(input: { cycleId: CycleId; startNext: CycleId | null }): Promise<void>;
+  /** Starts a chosen reading left waiting with nothing being read. */
+  startReading(cycleId: CycleId): Promise<void>;
+  /** Clears a PDF whose time is over (see `isPdfExpired`): its pieces, then its record. */
+  dropReadingPdf(cycleId: CycleId): Promise<void>;
 }
 
 /**
@@ -205,8 +243,6 @@ export interface AdminPort {
   openCycle(input: OpenCycleInput): Promise<CycleId>;
   setDeadline(cycleId: CycleId, field: DeadlineField, deadline: Date | null): Promise<void>;
   deleteCycle(cycleId: CycleId): Promise<void>;
-  startReading(cycleId: CycleId): Promise<void>;
-  finishReading(cycleId: CycleId): Promise<void>;
   /** Ends a round nobody nominated in (see `isEmptyRoundOver`). */
   endEmptyRound(cycleId: CycleId): Promise<void>;
   watchAllowlist(subscriber: Subscriber<AllowlistEntry[]>): Unsubscribe;

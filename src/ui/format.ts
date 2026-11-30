@@ -7,6 +7,29 @@ const WEEKDAY_DAY_MONTH = new Intl.DateTimeFormat('pt-BR', {
   month: 'short',
 });
 
+const MOMENT = new Intl.DateTimeFormat('pt-BR', {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+/** "sáb., 30 de nov., 20:15": a day and a time of day. */
+export function formatMoment(date: Date): string {
+  return MOMENT.format(date);
+}
+
+/** "9,6 MB", "512 KB". */
+export function formatSize(bytes: number): string {
+  const megabyte = 1_000_000;
+  if (bytes >= megabyte) {
+    const megabytes = (bytes / megabyte).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+    return `${megabytes} MB`;
+  }
+  return `${String(Math.max(Math.round(bytes / 1000), 1))} KB`;
+}
+
 /** "8 de out." */
 export function formatDay(date: Date): string {
   return DAY_MONTH.format(date);

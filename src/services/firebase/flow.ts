@@ -6,11 +6,14 @@ import {
   closeVoting,
   declareStoredWinner,
   finishAndOpenNext,
+  finishReading,
   readResults,
   recordReview,
+  startReading,
   startReview,
   startVoting,
 } from './flow-writes';
+import { dropReadingPdf } from './pdf-writes';
 
 export function createFirebaseFlow({ db }: FirebaseServices): FlowPort {
   return {
@@ -21,5 +24,8 @@ export function createFirebaseFlow({ db }: FirebaseServices): FlowPort {
     readResults: (cycleId) => guard(readResults(db, cycleId)),
     declareWinner: (input) => guard(declareStoredWinner(db, input)),
     finishAndOpenNext: (input) => guard(finishAndOpenNext(db, input)),
+    finishReading: (input) => guard(finishReading(db, input)),
+    startReading: (cycleId) => guard(startReading(db, cycleId)),
+    dropReadingPdf: (cycleId) => guard(dropReadingPdf(db, cycleId)),
   };
 }

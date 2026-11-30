@@ -13,10 +13,15 @@ import {
   saveMemberProfile,
   setReadingMaterials,
 } from './member-writes';
+import { attachReadingPdf, readReadingPdf, removeReadingPdf } from './pdf-writes';
 import { refs } from './refs';
 
 export function createFirebaseClub({ db }: FirebaseServices): ClubPort {
   return {
+    attachReadingPdf: (input) => guard(attachReadingPdf(db, input)),
+    removeReadingPdf: ({ cycleId }) => guard(removeReadingPdf(db, cycleId)),
+    readReadingPdf: (input) => guard(readReadingPdf(db, input)),
+
     watchCycles: (subscriber) =>
       listenToQuery(query(refs.cycles(db), orderBy('number', 'desc')), toCycle, subscriber),
 

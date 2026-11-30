@@ -1,4 +1,5 @@
 import { findActiveElection, findCurrentReading, findUpcoming } from './cycle';
+import { expiredPdfs } from './pdf';
 import { isReviewClear } from './review';
 import type { Cycle, CycleStatus } from './types';
 
@@ -17,8 +18,16 @@ export type FlowStep =
   | { kind: 'close-voting'; cycle: Cycle }
   /** Voting closed: count and declare the winner. */
   | { kind: 'declare'; cycle: Cycle }
-  /** Everyone finished the book: it ends and the next round opens. */
-  | { kind: 'finish-reading'; cycle: Cycle };
+  /**
+   * Everyone finished the book: it ends. The next round opens with it, unless
+   * the organizer opened it ahead of time; a book that round already chose
+   * starts in the same step.
+   */
+  | { kind: 'finish-reading'; cycle: Cycle }
+  /** A chosen book was left waiting with nothing being read: it starts. */
+  | { kind: 'start-reading'; cycle: Cycle }
+  /** The reading after a book is over: its PDF leaves the club's storage. */
+  | { kind: 'drop-pdf'; cycle: Cycle };
 
 export function everyone(count: number, members: number): boolean {
   return members > 0 && count >= members;
@@ -54,15 +63,36 @@ function electionStep(election: Cycle, members: number): FlowStep | null {
   return ELECTION_STEPS[election.status]?.(election, members) ?? null;
 }
 
-/** The one thing to do next, if anything is ready. */
-export function nextFlowStep(cycles: readonly Cycle[], members: number): FlowStep | null {
-  const election = findActiveElection(cycles);
-  if (election) return electionStep(election, members);
+/**
+ * The book being read ends once everyone finished it, whatever the round
+ * after it is doing. With nothing being read, a chosen book starts.
+ */
+function readingStep(cycles: readonly Cycle[], members: number): FlowStep | null {
   const reading = findCurrentReading(cycles);
-  if (!reading || findUpcoming(cycles)) return null;
-  return everyone(reading.finishedReaders, members)
-    ? { kind: 'finish-reading', cycle: reading }
-    : null;
+  if (reading) {
+    return everyone(reading.finishedReaders, members)
+      ? { kind: 'finish-reading', cycle: reading }
+      : null;
+  }
+  const queued = findUpcoming(cycles);
+  return queued ? { kind: 'start-reading', cycle: queued } : null;
+}
+
+/**
+ * Everything that is ready: at most one step for the round and one for the
+ * book being read (the two run side by side when nominations open before
+ * the book ends), then any PDF whose time is over.
+ */
+export function readyFlowSteps(cycles: readonly Cycle[], members: number): FlowStep[] {
+  const election = findActiveElection(cycles);
+  const steps = [election ? electionStep(election, members) : null, readingStep(cycles, members)];
+  const drops = expiredPdfs(cycles).map((cycle): FlowStep => ({ kind: 'drop-pdf', cycle }));
+  return [...steps.filter((step): step is FlowStep => step !== null), ...drops];
+}
+
+/** The first thing to do next, if anything is ready. */
+export function nextFlowStep(cycles: readonly Cycle[], members: number): FlowStep | null {
+  return readyFlowSteps(cycles, members)[0] ?? null;
 }
 
 /** Cycles have predictable ids, so the next one can only ever be opened once. */

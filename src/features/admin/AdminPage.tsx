@@ -6,9 +6,13 @@ import { Page } from '@/ui/Page';
 
 import { ConflictsPanel } from './ConflictsPanel';
 import { MembersPanel } from './MembersPanel';
+import { ReadingPanel } from './ReadingPanel';
 import { RoundPanel } from './RoundPanel';
 
-/** The organizer's page: the round's manual controls and who belongs to the club. */
+/**
+ * The organizer's page: the manual controls of the round and of the book
+ * being read, and who belongs to the club.
+ */
 export function AdminPage() {
   const { isAdmin } = useMember();
   if (!isAdmin) return <Navigate to={PATHS.reading} replace />;
@@ -16,6 +20,7 @@ export function AdminPage() {
     <Page title="Organizar">
       <RoundPanel />
       <ConflictsPanel />
+      <ReadingPanel />
       <MembersPanel />
     </Page>
   );

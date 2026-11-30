@@ -12,6 +12,7 @@ import { TextField } from '@/ui/TextField';
 
 import { materialsOf } from './materials';
 import styles from './ReadingMaterials.module.css';
+import { ReadingPdf } from './ReadingPdf';
 
 const INVALID = 'Use um link completo, começando com https://.';
 
@@ -169,29 +170,31 @@ export function ReadingMaterials({ cycle, winner }: { cycle: Cycle; winner: Winn
   const [editing, setEditing] = useState(false);
   if (answer.status !== 'ready' || !isReadingNominator(answer.value, cycle)) return null;
 
-  if (editing) {
-    return (
-      <MaterialsForm
-        cycle={cycle}
-        winner={winner}
-        onDone={() => {
-          setEditing(false);
-        }}
-      />
-    );
-  }
   return (
-    <p className={styles.offer}>
-      <button
-        type="button"
-        className={styles.textButton}
-        onClick={() => {
-          setEditing(true);
-        }}
-      >
-        Editar link, sinopse e PDF
-      </button>{' '}
-      <span className={styles.hint}>Só você vê isto, porque indicou esta leitura.</span>
-    </p>
+    <>
+      {editing ? (
+        <MaterialsForm
+          cycle={cycle}
+          winner={winner}
+          onDone={() => {
+            setEditing(false);
+          }}
+        />
+      ) : (
+        <p className={styles.offer}>
+          <button
+            type="button"
+            className={styles.textButton}
+            onClick={() => {
+              setEditing(true);
+            }}
+          >
+            Editar link, sinopse e PDF
+          </button>{' '}
+          <span className={styles.hint}>Só você vê isto, porque indicou esta leitura.</span>
+        </p>
+      )}
+      <ReadingPdf cycle={cycle} winner={winner} />
+    </>
   );
 }

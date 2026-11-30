@@ -46,20 +46,6 @@ export async function deleteCycle(db: Firestore, cycleId: CycleId) {
   await deleteDoc(refs.cycle(db, cycleId));
 }
 
-export async function startReading(db: Firestore, cycleId: CycleId) {
-  await updateDoc(refs.cycle(db, cycleId), {
-    status: 'reading',
-    readingStartedAt: serverTimestamp(),
-  });
-}
-
-export async function finishReading(db: Firestore, cycleId: CycleId) {
-  await updateDoc(refs.cycle(db, cycleId), {
-    status: 'finished',
-    finishedAt: serverTimestamp(),
-  });
-}
-
 export async function endEmptyRound(db: Firestore, cycleId: CycleId) {
   await updateDoc(refs.cycle(db, cycleId), {
     status: 'finished',

@@ -60,6 +60,22 @@ export interface ReadingMaterials {
   pdfUrl: string | null;
 }
 
+/**
+ * A PDF of the reading kept in the club's own storage and read on the site,
+ * for works in the public domain. Stored in pieces (see `domain/pdf.ts`).
+ */
+export interface AttachedPdf {
+  /** New with every upload, so a replaced file is never taken for the old one. */
+  id: string;
+  /** The file's name, as its nominator sent it. */
+  name: string;
+  /** In bytes. */
+  size: number;
+  /** How many stored pieces it was split into. */
+  chunks: number;
+  pages: number;
+}
+
 export interface Winner {
   nominationId: NominationId;
   book: Book;
@@ -71,6 +87,10 @@ export interface Winner {
   display?: SynopsisDisplay;
   /** A link to the reading's PDF, added by its nominator; missing means none. */
   pdfUrl?: string | null;
+  /** The reading's PDF, attached by its nominator; missing or null means none. */
+  pdf?: AttachedPdf | null;
+  /** When a PDF was first attached: it can be replaced or removed for a day after that. */
+  pdfAttachedAt?: Date | null;
 }
 
 /** Counts per nomination. */

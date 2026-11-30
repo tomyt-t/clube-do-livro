@@ -1,6 +1,7 @@
 import { Timestamp } from 'firebase/firestore';
 
 import { SYNOPSIS_SOURCES } from '@/domain/book';
+import { MAX_PDF_BYTES, MAX_PDF_CHUNKS, MAX_PDF_NAME, MAX_PDF_PAGES } from '@/domain/pdf';
 import {
   MAX_CONFLICT_GROUPS,
   MAX_GROUP_SIZE,
@@ -8,6 +9,7 @@ import {
   type Merged,
 } from '@/domain/review';
 import type {
+  AttachedPdf,
   Book,
   ClubSettings,
   Cycle,
@@ -117,6 +119,26 @@ export function toBook(value: unknown): Book | null {
   };
 }
 
+/** A whole number from 1 up to `max`, or zero for anything else. */
+function countUpTo(value: unknown, max: number): number {
+  const number = count(value);
+  return number <= max ? number : 0;
+}
+
+/** Null unless every part of the record is usable: a broken one is no PDF at all. */
+export function toAttachedPdf(value: unknown): AttachedPdf | null {
+  if (!isRecord(value)) return null;
+  const pdf = {
+    id: text(value.id),
+    name: text(value.name).slice(0, MAX_PDF_NAME),
+    size: countUpTo(value.size, MAX_PDF_BYTES),
+    chunks: countUpTo(value.chunks, MAX_PDF_CHUNKS),
+    pages: countUpTo(value.pages, MAX_PDF_PAGES),
+  };
+  const usable = pdf.id !== '' && pdf.name !== '' && pdf.size * pdf.chunks * pdf.pages > 0;
+  return usable ? pdf : null;
+}
+
 function toWinner(value: unknown): Winner | null {
   if (!isRecord(value)) return null;
   const book = toBook(value.book);
@@ -133,6 +155,8 @@ function toWinner(value: unknown): Winner | null {
     // Set later by the reading's nominator, so older winners have neither.
     display: oneOf(value.display, SYNOPSIS_DISPLAYS) ?? 'text',
     pdfUrl: textOrNull(value.pdfUrl),
+    pdf: toAttachedPdf(value.pdf),
+    pdfAttachedAt: dateOrNull(value.pdfAttachedAt),
   };
 }
 

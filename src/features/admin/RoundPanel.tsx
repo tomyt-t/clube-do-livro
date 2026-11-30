@@ -1,43 +1,24 @@
-import { useId, useState } from 'react';
+import { useId } from 'react';
 
 import { useBackend } from '@/app/services';
-import { splitTitle } from '@/domain/book';
-import { isEmptyRoundOver } from '@/domain/cycle';
+import { canEndEmptyRound, isEmptyRoundOver, nextCycleNumber } from '@/domain/cycle';
 import { isLetGoSettled, type ConflictGroup, type CycleReview } from '@/domain/review';
 import type { Cycle } from '@/domain/types';
 import { useCycles, useMemberCount } from '@/features/club/use-club';
 import type { Backend } from '@/services/backend';
-import { advance, finishCurrentReading, openNominations, openVoting } from '@/services/election';
-import { Button } from '@/ui/Button';
-import { ConfirmDialog } from '@/ui/ConfirmDialog';
-import { FINISHED, peopleOutOf, RESPONDED, VOTED } from '@/ui/format';
-import { Notice } from '@/ui/Notice';
+import { advance, openNominations, openVoting } from '@/services/election';
+import { peopleOutOf, RESPONDED, VOTED } from '@/ui/format';
 import { Loading } from '@/ui/Spinner';
 
+import { ActionLine, type LineAction, type LineView } from './ActionLine';
 import styles from './AdminPage.module.css';
-import { roundOf, type Round } from './round';
-import { useAction } from './use-admin';
-
-interface RoundAction {
-  label: string;
-  /** Asked first when the action skips people who have not done their part. */
-  confirm: { title: string; body: string } | null;
-  run: () => Promise<unknown>;
-}
-
-interface RoundView {
-  headline: string;
-  detail: string;
-  action: RoundAction | null;
-}
+import { roundOf, titleOf, type Round } from './round';
 
 interface Context {
   backend: Backend;
   cycles: readonly Cycle[];
   members: number;
 }
-
-const bookOf = (cycle: Cycle) => splitTitle(cycle.winner?.book.title ?? '').title;
 
 function reviewDetail(conflicts: readonly ConflictGroup[] | null): string {
   if (conflicts === null) return 'Todos responderam. Procurando indicações repetidas.';
@@ -46,7 +27,7 @@ function reviewDetail(conflicts: readonly ConflictGroup[] | null): string {
 }
 
 /** Everyone answered: the list is being checked, or waits for the organizer. */
-function reviewView(cycle: Cycle, review: CycleReview, { backend }: Context): RoundView {
+function reviewView(cycle: Cycle, review: CycleReview, { backend }: Context): LineView {
   const flagged = (review.conflicts?.length ?? 0) > 0;
   return {
     headline: `Rodada ${String(cycle.number)}: conferindo indicações`,
@@ -64,8 +45,11 @@ function reviewView(cycle: Cycle, review: CycleReview, { backend }: Context): Ro
   };
 }
 
-/** Nobody nominated and nobody else can: the round can only end. */
-function endEmptyAction(cycle: Cycle, { backend }: Context): RoundAction {
+/**
+ * Nobody nominated and nobody else can: the round can only end, though not
+ * while the book before it is still being read (see `canEndEmptyRound`).
+ */
+function endEmptyAction(cycle: Cycle, { backend, cycles, members }: Context): LineAction {
   return {
     label: 'Encerrar a rodada',
     confirm: {
@@ -73,10 +57,11 @@ function endEmptyAction(cycle: Cycle, { backend }: Context): RoundAction {
       body: 'Ninguém indicou nesta rodada, então não há o que votar. Depois, abra a próxima.',
     },
     run: () => backend.admin.endEmptyRound(cycle.id),
+    disabled: !canEndEmptyRound(cycles, cycle, members),
   };
 }
 
-function openEarlyAction(cycle: Cycle, responded: string, { backend }: Context): RoundAction {
+function openEarlyAction(cycle: Cycle, responded: string, { backend }: Context): LineAction {
   return {
     label: 'Abrir a votação agora',
     confirm: {
@@ -92,18 +77,24 @@ function letGoDetail(cycle: Cycle): string {
   return `Esperando ${waiting} indicar de novo; a votação só abre depois disso (ou em até 3 dias).`;
 }
 
-function nominatingAction(cycle: Cycle, responded: string, context: Context): RoundAction | null {
+function nominatingAction(cycle: Cycle, responded: string, context: Context): LineAction | null {
   if (isEmptyRoundOver(cycle, context.members)) return endEmptyAction(cycle, context);
   if (cycle.nominationIds.length === 0 || !isLetGoSettled(cycle)) return null;
   return openEarlyAction(cycle, responded, context);
 }
 
-function nominatingView(cycle: Cycle, context: Context): RoundView {
+function waitingDetail(cycle: Cycle, { cycles, members }: Context): string {
+  if (cycle.nominationIds.length > 0) return 'A votação abre quando todos responderem.';
+  if (isEmptyRoundOver(cycle, members) && !canEndEmptyRound(cycles, cycle, members)) {
+    return 'Ninguém indicou. A rodada só pode ser encerrada depois que a leitura atual terminar.';
+  }
+  return 'Ninguém indicou ainda.';
+}
+
+function nominatingView(cycle: Cycle, context: Context): LineView {
   if (cycle.review !== null) return reviewView(cycle, cycle.review, context);
   const responded = peopleOutOf(cycle.responses, context.members, RESPONDED);
-  const nobody = cycle.nominationIds.length === 0;
-  const waiting = nobody ? 'Ninguém indicou ainda.' : 'A votação abre quando todos responderem.';
-  const status = isLetGoSettled(cycle) ? waiting : letGoDetail(cycle);
+  const status = isLetGoSettled(cycle) ? waitingDetail(cycle, context) : letGoDetail(cycle);
   return {
     headline: `Rodada ${String(cycle.number)}: indicações abertas`,
     detail: `${responded} ${status}`,
@@ -111,7 +102,7 @@ function nominatingView(cycle: Cycle, context: Context): RoundView {
   };
 }
 
-function votingView(cycle: Cycle, { backend, members }: Context): RoundView {
+function votingView(cycle: Cycle, { backend, members }: Context): LineView {
   const voted = peopleOutOf(cycle.ballots, members, VOTED);
   return {
     headline: `Rodada ${String(cycle.number)}: votação aberta`,
@@ -127,27 +118,48 @@ function votingView(cycle: Cycle, { backend, members }: Context): RoundView {
   };
 }
 
-function readingView(cycle: Cycle, upcoming: Cycle | null, context: Context): RoundView {
-  const { backend, cycles, members } = context;
-  const finished = peopleOutOf(cycle.finishedReaders, members, FINISHED);
-  const next = upcoming
-    ? `A próxima leitura, ${bookOf(upcoming)}, começa em seguida.`
-    : `As indicações da rodada ${String(cycle.number + 1)} abrem em seguida.`;
+/** The next reading is chosen: it waits for the book being read, or is about to start. */
+function chosenView(cycle: Cycle, reading: Cycle | null, { backend }: Context): LineView {
   return {
-    headline: `Lendo: ${bookOf(cycle)}`,
-    detail: `${finished} A próxima rodada abre quando todos terminarem.`,
+    headline: `Próxima leitura: ${titleOf(cycle)}`,
+    detail: reading
+      ? 'Já escolhida. Começa quando a leitura atual terminar.'
+      : 'Já escolhida. Começa em instantes.',
+    action: reading
+      ? null
+      : {
+          label: 'Começar agora',
+          confirm: null,
+          run: () => backend.flow.startReading(cycle.id),
+        },
+  };
+}
+
+/**
+ * A book is being read and no round was opened for what comes after it: by
+ * default it opens when the book ends, and the organizer may open it now.
+ */
+function closedView(reading: Cycle, { backend, cycles }: Context): LineView {
+  const number = String(nextCycleNumber(cycles));
+  return {
+    headline: `Rodada ${number}: indicações fechadas`,
+    detail:
+      'As indicações abrem quando todos terminarem a leitura. ' +
+      'Se preferir, libere agora: o clube escolhe a próxima enquanto lê.',
     action: {
-      label: 'Encerrar a leitura agora',
-      confirm: { title: 'Encerrar a leitura sem esperar todos?', body: `${finished} ${next}` },
-      run: () =>
-        upcoming
-          ? finishCurrentReading(backend.admin, cycles)
-          : backend.flow.finishAndOpenNext({ cycleId: cycle.id, nextNumber: cycle.number + 1 }),
+      label: 'Liberar indicações',
+      confirm: {
+        title: 'Liberar as indicações agora?',
+        body:
+          `A rodada ${number} abre enquanto o clube ainda lê ${titleOf(reading)}. ` +
+          'A leitura continua, e a escolhida espera a vez.',
+      },
+      run: () => openNominations(backend.admin, cycles, null),
     },
   };
 }
 
-function viewOf(round: Round, context: Context): RoundView {
+function viewOf(round: Round, context: Context): LineView {
   const { backend, cycles } = context;
   switch (round.kind) {
     case 'idle':
@@ -174,65 +186,18 @@ function viewOf(round: Round, context: Context): RoundView {
           run: () => advance(backend, { kind: 'declare', cycle: round.cycle }, cycles),
         },
       };
-    case 'reading':
-      return readingView(round.cycle, round.upcoming, context);
+    case 'chosen':
+      return chosenView(round.cycle, round.reading, context);
+    case 'closed':
+      return closedView(round.reading, context);
   }
 }
 
-function RoundBody({ view }: { view: RoundView }) {
-  const action = useAction();
-  const [asking, setAsking] = useState(false);
-  const step = view.action;
-
-  const run = async () => {
-    if (step && (await action.run(step.run))) setAsking(false);
-  };
-
-  return (
-    <>
-      <div className={styles.line}>
-        <div>
-          <p className={styles.headline}>{view.headline}</p>
-          <p className={styles.detail}>{view.detail}</p>
-        </div>
-        {step && (
-          <Button
-            variant={step.confirm ? 'secondary' : 'primary'}
-            compact
-            busy={action.busy && !asking}
-            onClick={() => {
-              action.reset();
-              if (step.confirm) setAsking(true);
-              else void run();
-            }}
-          >
-            {step.label}
-          </Button>
-        )}
-      </div>
-      {action.error && !asking && <Notice tone="error">{action.error}</Notice>}
-      {step?.confirm && (
-        <ConfirmDialog
-          open={asking}
-          title={step.confirm.title}
-          confirmLabel={step.label}
-          busy={action.busy}
-          onConfirm={() => {
-            void run();
-          }}
-          onCancel={() => {
-            setAsking(false);
-          }}
-        >
-          <p>{step.confirm.body}</p>
-          {action.error && <Notice tone="error">{action.error}</Notice>}
-        </ConfirmDialog>
-      )}
-    </>
-  );
-}
-
-/** The round in one line, and the one thing the organizer can do about it. */
+/**
+ * The choice of the next reading in one line, and the one thing the
+ * organizer can do about it. The book being read has its own line
+ * (`ReadingPanel`): the two move side by side.
+ */
 export function RoundPanel() {
   const backend = useBackend();
   const cycles = useCycles();
@@ -245,7 +210,7 @@ export function RoundPanel() {
         Rodada
       </h2>
       {cycles.status === 'ready' ? (
-        <RoundBody
+        <ActionLine
           view={viewOf(roundOf(cycles.value), { backend, cycles: cycles.value, members })}
         />
       ) : (

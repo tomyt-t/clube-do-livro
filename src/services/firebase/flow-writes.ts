@@ -130,3 +130,31 @@ export async function finishAndOpenNext(
   await batch.commit();
   return nextId;
 }
+
+/**
+ * Ends the book when its next round was opened ahead of time. The reading
+ * that round already chose starts in the same batch, so the club is never
+ * left between books.
+ */
+export async function finishReading(
+  db: Firestore,
+  { cycleId, startNext }: { cycleId: CycleId; startNext: CycleId | null },
+) {
+  const batch = writeBatch(db);
+  batch.update(refs.cycle(db, cycleId), { status: 'finished', finishedAt: serverTimestamp() });
+  if (startNext !== null) {
+    batch.update(refs.cycle(db, startNext), {
+      status: 'reading',
+      readingStartedAt: serverTimestamp(),
+    });
+  }
+  await batch.commit();
+}
+
+/** Starts a chosen reading left waiting with nothing being read. */
+export async function startReading(db: Firestore, cycleId: CycleId) {
+  await updateDoc(refs.cycle(db, cycleId), {
+    status: 'reading',
+    readingStartedAt: serverTimestamp(),
+  });
+}

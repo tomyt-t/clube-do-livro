@@ -35,6 +35,45 @@ export function nextCycleNumber(cycles: readonly Cycle[]): number {
 }
 
 /**
+ * Nominations may open while a book is still being read, so the next one is
+ * chosen before it ends: one round ahead at most. Not while a round is
+ * running, or a chosen book waits its turn.
+ */
+export function canOpenNominations(cycles: readonly Cycle[]): boolean {
+  return !findActiveElection(cycles) && !findUpcoming(cycles);
+}
+
+/**
+ * What the end of the book being read leads to. A round opened ahead of time
+ * never ends without a book (see `canEndEmptyRound`): it is either still
+ * running or waiting with the book it chose.
+ */
+export type AfterReading =
+  /** No round was opened after it: the next one opens as it ends. */
+  | { kind: 'opens-round'; number: number }
+  /** The round opened ahead of time already chose a book: it starts. */
+  | { kind: 'starts-reading'; cycle: Cycle }
+  /** The round opened ahead of time is still running, and goes on. */
+  | { kind: 'round-goes-on'; cycle: Cycle };
+
+export function afterReading(
+  cycles: readonly Cycle[],
+  reading: Pick<Cycle, 'number'>,
+): AfterReading {
+  const queued = findUpcoming(cycles);
+  if (queued) return { kind: 'starts-reading', cycle: queued };
+  const election = findActiveElection(cycles);
+  if (election) return { kind: 'round-goes-on', cycle: election };
+  return { kind: 'opens-round', number: reading.number + 1 };
+}
+
+/** Whether the round before is still being read, or waiting to be. The rules check the same. */
+export function waitsForPrevious(cycles: readonly Cycle[], cycle: Pick<Cycle, 'number'>): boolean {
+  const previous = cycles.find((other) => other.number === cycle.number - 1);
+  return previous?.status === 'reading' || previous?.status === 'upcoming';
+}
+
+/**
  * A decided book starts right away, unless the round before is still being
  * read (or waiting to be): then it waits its turn. The rules check the same.
  */
@@ -42,9 +81,7 @@ export function statusAfterDecision(
   cycles: readonly Cycle[],
   decided: Pick<Cycle, 'number'>,
 ): 'reading' | 'upcoming' {
-  const previous = cycles.find((cycle) => cycle.number === decided.number - 1);
-  const busy = previous?.status === 'reading' || previous?.status === 'upcoming';
-  return busy ? 'upcoming' : 'reading';
+  return waitsForPrevious(cycles, decided) ? 'upcoming' : 'reading';
 }
 
 export type ElectionStep = 'nominations' | 'voting' | 'result';
@@ -72,4 +109,18 @@ export function isEmptyRoundOver(cycle: Cycle, members: number, now = new Date()
     (cycle.responses >= members ||
       (cycle.nominationDeadline !== null && now > cycle.nominationDeadline))
   );
+}
+
+/**
+ * An empty round ends only by the organizer's hand, and never while the book
+ * before it is being read: a round opened ahead of time stays open until that
+ * book ends, so two books are never read at once. The rules check the same.
+ */
+export function canEndEmptyRound(
+  cycles: readonly Cycle[],
+  cycle: Cycle,
+  members: number,
+  now = new Date(),
+): boolean {
+  return isEmptyRoundOver(cycle, members, now) && !waitsForPrevious(cycles, cycle);
 }

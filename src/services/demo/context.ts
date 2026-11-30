@@ -1,12 +1,22 @@
+import type { CycleId } from '@/domain/types';
+
 import { BackendError } from '../backend';
 
 import type { DemoPersona, DemoStore } from './state';
+
+/** A reading's PDF as the demo keeps it: whole, beside the state (too big to copy with it). */
+export interface DemoFile {
+  id: string;
+  bytes: Uint8Array;
+}
 
 export interface DemoContext {
   store: DemoStore;
   personas: readonly DemoPersona[];
   /** Artificial latency so loading states are visible in the demo. */
   latencyMs: number;
+  /** The PDFs attached to readings, by cycle. */
+  files: Map<CycleId, DemoFile>;
 }
 
 export function pause(context: DemoContext): Promise<void> {
@@ -33,6 +43,12 @@ export function requireMember(context: DemoContext): DemoPersona {
 export function isAdmin(context: DemoContext): boolean {
   const persona = personaByUid(context, context.store.current.session);
   return persona !== null && context.store.current.allowlist[persona.email]?.admin === true;
+}
+
+/** A member may take a step of the cycle once it is ready; the organizer always. */
+export function allowWhen(context: DemoContext, ready: boolean) {
+  requireMember(context);
+  if (!ready && !isAdmin(context)) deny();
 }
 
 /** Mirrors `isAdmin()`. */
