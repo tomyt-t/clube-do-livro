@@ -1,16 +1,41 @@
 import { cleanup, screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createDemoBackend, createDemoState } from '@/services/demo';
+import { planReading } from '@/domain/schedule';
+import { createDemoBackend, createDemoState, type DemoScenario } from '@/services/demo';
 import { openNominations } from '@/services/election';
-import { MEMBERS, answerAs, emptyClub, settle, soloRound, voteAs } from '@/test/backend';
+import { answerAs, cycleOf, emptyClub, settle, soloRound, voteAs } from '@/test/backend';
 import { makeBook } from '@/test/factories';
 import { renderAsMember } from '@/test/render';
+import { formatDay, formatNoon, formatWeekday } from '@/ui/format';
 
 import { ReadingPage } from './ReadingPage';
 
 // pdf.js needs a real browser; here every file that starts like a PDF has twelve pages.
 vi.mock('@/features/reader/pdfjs', () => ({ countPages: () => Promise.resolve(12) }));
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+/** A moment in Brasília time (UTC−3). */
+const brt = (iso: string) => new Date(`${iso}-03:00`);
+
+/** Moves the clock (and only the clock) to `moment`. */
+function clockAt(moment: Date) {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(moment);
+}
+
+/** A demo club at `scenario`, where `uid` has not marked the book being read (round 3) as finished. */
+function unfinishedBy(uid: string, scenario: DemoScenario) {
+  const state = createDemoState(new Date(), scenario);
+  const readers = (state.readers['ciclo-3'] ?? []).filter((reader) => reader !== uid);
+  state.readers['ciclo-3'] = readers;
+  const reading = state.cycles['ciclo-3'];
+  if (reading) reading.finishedReaders = readers.length;
+  return { state, backend: createDemoBackend({ state }) };
+}
 
 async function nextSection() {
   const heading = await screen.findByRole('heading', { name: 'Próxima leitura' });
@@ -95,7 +120,7 @@ describe('ReadingPage', () => {
 
   it('points to the vote and remembers who voted', async () => {
     const backend = emptyClub();
-    const cycleId = await openNominations(backend.admin, [], null);
+    const cycleId = await openNominations(backend.admin, []);
     const rafa = `${await answerAs(backend, cycleId, 'rafa')}`;
     const julia = `${await answerAs(backend, cycleId, 'julia')}`;
     for (const uid of ['marina', 'teo', 'bruno', 'lia'])
@@ -113,7 +138,7 @@ describe('ReadingPage', () => {
     expect(await next.findByText('1 de 6 votou. Você já votou.')).toBeInTheDocument();
   });
 
-  it('shows the book already chosen to come next', async () => {
+  it('shows the book the next round chose in place of the one it replaced', async () => {
     const backend = emptyClub();
     await soloRound(backend, makeBook({ title: 'Livro de rafa' }));
     await soloRound(backend, makeBook({ title: 'Livro seguinte' }));
@@ -121,10 +146,66 @@ describe('ReadingPage', () => {
     renderAsMember(<ReadingPage />, 'marina', { backend });
     const next = await nextSection();
 
-    expect(await screen.findByRole('heading', { name: 'Livro de rafa' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Livro seguinte' }),
+    ).toBeInTheDocument();
     expect(screen.getByText('sem disputa')).toBeInTheDocument();
-    expect(next.getByText('Livro seguinte')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Livro de rafa' })).not.toBeInTheDocument();
+    expect(next.getByText('Nenhuma votação aberta')).toBeInTheDocument();
+  });
+
+  it('shows a book chosen before the calendar, waiting its turn', async () => {
+    const state = createDemoState(new Date(), 'voting');
+    const chosen = state.cycles['ciclo-4'];
+    const winner = state.cycles['ciclo-2']?.winner;
+    if (!chosen || !winner) throw new Error('Sem as rodadas 2 e 4');
+    Object.assign(chosen, { status: 'upcoming', winner: { ...winner, nominationId: 'ensaio' } });
+    renderAsMember(<ReadingPage />, 'marina', { backend: createDemoBackend({ state }) });
+    const next = await nextSection();
+
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Cem Anos de Solidão' }),
+    ).toBeInTheDocument();
+    expect(next.getByText('Torto Arado')).toBeInTheDocument();
     expect(next.getByText(/Começa quando a leitura atual terminar/)).toBeInTheDocument();
+  });
+
+  it('tells members how long they have to nominate', async () => {
+    const state = createDemoState(new Date(), 'nominating');
+    const round = state.cycles['ciclo-4'];
+    if (!round) throw new Error('Sem a rodada 4');
+    round.nominationDeadline = new Date(Date.now() + (17 * 60 + 30) * 60_000);
+    renderAsMember(<ReadingPage />, 'marina', { backend: createDemoBackend({ state }) });
+    const next = await nextSection();
+
+    expect(await next.findByText(/Você tem 17 horas para indicar\./)).toBeInTheDocument();
+  });
+
+  it('asks members who did not finish the book to finish it before nominating', async () => {
+    const { backend } = unfinishedBy('marina', 'nominating');
+    renderAsMember(<ReadingPage />, 'marina', { backend });
+    const next = await nextSection();
+
+    expect(
+      await next.findByText(
+        'Você precisa terminar o livro para indicar. Marque “Terminei o livro” logo abaixo dele.',
+      ),
+    ).toBeInTheDocument();
+    expect(next.getByText('Indicações abertas')).toBeInTheDocument();
+    expect(next.queryByRole('link', { name: 'Indicar' })).not.toBeInTheDocument();
+  });
+
+  it('asks members who did not finish the book to finish it before voting', async () => {
+    const { backend } = unfinishedBy('marina', 'voting');
+    renderAsMember(<ReadingPage />, 'marina', { backend });
+    const next = await nextSection();
+
+    expect(
+      await next.findByText(
+        'Você precisa terminar o livro para votar. Marque “Terminei o livro” logo abaixo dele.',
+      ),
+    ).toBeInTheDocument();
+    expect(next.queryByRole('link', { name: 'Votar' })).not.toBeInTheDocument();
   });
 
   it('says plainly when nothing is going on', async () => {
@@ -137,61 +218,154 @@ describe('ReadingPage', () => {
   });
 });
 
-describe('Acabei de ler!', () => {
+describe('Terminei o livro', () => {
   const readingClub = () => createDemoBackend({ state: createDemoState(new Date(), 'reading') });
 
-  it('asks before marking, then counts the reader without naming anyone', async () => {
+  it('asks before marking, then names everyone who finished', async () => {
     const { user } = renderAsMember(<ReadingPage />, 'marina', { backend: readingClub() });
 
-    expect(await screen.findByText('5 de 6 terminaram.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Acabei de ler!' }));
-    const dialog = screen.getByRole('dialog', { name: 'Terminou a leitura?' });
-    await user.click(within(dialog).getByRole('button', { name: 'Acabei de ler!' }));
+    expect(await screen.findByRole('heading', { name: 'Terminou o livro?' })).toBeInTheDocument();
+    expect(screen.getByText('5 de 6 terminaram.')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Já terminaram: Bruno, Júlia, Lia, Rafa e Téo.'),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Terminei o livro' }));
+    const dialog = screen.getByRole('dialog', { name: 'Terminou o livro?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Terminei o livro' }));
 
-    expect(await screen.findByText('Você terminou de ler.')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Você terminou o livro' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Marcado.')).toBeInTheDocument();
     expect(screen.getByText('6 de 6 terminaram.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Acabei de ler!' })).not.toBeInTheDocument();
+    expect(
+      await screen.findByText('Já terminaram: Bruno, Júlia, Lia, Marina, Rafa e Téo.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Terminei o livro' })).not.toBeInTheDocument();
   });
 
-  it('says what everyone finishing leads to, with or without the next round already open', async () => {
-    const dialogOf = async (scenario: 'reading' | 'nominating') => {
-      const backend = createDemoBackend({ state: createDemoState(new Date(), scenario) });
+  it('says what marking it leads to, with or without the next round already open', async () => {
+    const dialogOf = async (backend: ReturnType<typeof createDemoBackend>) => {
       const { user, unmount } = renderAsMember(<ReadingPage />, 'marina', { backend });
-      await user.click(await screen.findByRole('button', { name: 'Acabei de ler!' }));
-      const text = screen.getByRole('dialog', { name: 'Terminou a leitura?' }).textContent;
+      await user.click(await screen.findByRole('button', { name: 'Terminei o livro' }));
+      const text = screen.getByRole('dialog', { name: 'Terminou o livro?' }).textContent;
       unmount();
       return text;
     };
 
-    expect(await dialogOf('reading')).toContain(
-      'Quando todos terminarem, as indicações da próxima leitura abrem. Não dá para desmarcar.',
+    expect(await dialogOf(readingClub())).toContain(
+      'Marque só se leu até a última página. Quando todos terminarem, as indicações da próxima leitura abrem. Não dá para desmarcar.',
     );
-    expect(await dialogOf('nominating')).toContain(
-      'Quando todos terminarem, esta leitura se encerra. Não dá para desmarcar.',
+    expect(await dialogOf(unfinishedBy('marina', 'nominating').backend)).toContain(
+      'Marque só se leu até a última página. A próxima leitura já está sendo escolhida. Não dá para desmarcar.',
     );
   });
 
   it('remembers who already finished', async () => {
     renderAsMember(<ReadingPage />, 'rafa', { backend: readingClub() });
-    expect(await screen.findByText('Você terminou de ler.')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Você terminou o livro' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Marcado.')).toBeInTheDocument();
   });
 
-  it('only shows up for the book being read', async () => {
+  it('warns that only who finished takes part in the next round, from round 3 on', async () => {
+    const gated = 'Só quem terminou indica e vota na próxima rodada.';
+    renderAsMember(<ReadingPage />, 'marina', { backend: readingClub() });
+    expect(await screen.findByText(new RegExp(gated))).toBeInTheDocument();
+    cleanup();
+
     const backend = emptyClub();
     await soloRound(backend);
-    await soloRound(backend, makeBook({ title: 'Livro seguinte' }));
     renderAsMember(<ReadingPage />, 'marina', { backend });
+    expect(
+      await screen.findByText(/Marque só quando tiver lido até a última página\./),
+    ).not.toHaveTextContent(gated);
+  });
+});
 
-    expect(await screen.findByRole('button', { name: 'Acabei de ler!' })).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: 'Acabei de ler!' })).toHaveLength(1);
-    expect(MEMBERS).toHaveLength(6);
+describe('ReadingPage, the reading plan', () => {
+  /** Rafa's book, chosen on Monday 7 Dec in the afternoon; the club meets on Sunday 20 Dec at 98 pages. */
+  async function chosenOnMonday(pages: number | null = null) {
+    clockAt(brt('2026-12-07T15:00:00'));
+    const backend = emptyClub();
+    const cycleId = await soloRound(backend, makeBook({ title: 'Torto Arado', pages }));
+    return { backend, cycleId };
+  }
+
+  it('asks whoever nominated the book for its page count, then shows the pace', async () => {
+    const { backend, cycleId } = await chosenOnMonday();
+    const { user } = renderAsMember(<ReadingPage />, 'rafa', { backend });
+
+    expect(
+      await screen.findByText(
+        'Páginas: --. O calendário da leitura sai quando o número de páginas for informado.',
+      ),
+    ).toBeInTheDocument();
+    const field = await screen.findByLabelText('Quantas páginas tem o livro?');
+    const save = screen.getByRole('button', { name: 'Salvar' });
+    expect(save).toBeDisabled();
+    await user.type(field, '0');
+    expect(save).toBeDisabled();
+
+    await user.clear(field);
+    await user.type(field, '98');
+    await user.click(save);
+    const plan = planReading(brt('2026-12-07T15:00:00'), 98);
+    expect(await screen.findByText(/^98 páginas, 12 por dia\./)).toHaveTextContent(
+      `Reunião ${formatWeekday(plan.meeting)}`,
+    );
+    expect(
+      screen.getByText('Hoje é o dia 1 de 9: o clube deve estar na página 12.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText('Quantas páginas tem o livro?')).not.toBeInTheDocument();
+    expect((await cycleOf(backend, cycleId)).winner?.book.pages).toBe(98);
+  });
+
+  it('asks the organizer too, and nobody else', async () => {
+    const { backend } = await chosenOnMonday();
+    renderAsMember(<ReadingPage />, 'marina', { backend });
+    expect(await screen.findByLabelText('Quantas páginas tem o livro?')).toBeInTheDocument();
+    cleanup();
+
+    renderAsMember(<ReadingPage />, 'lia', { backend });
+    expect(await screen.findByText(/^Páginas: --\./)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Quantas páginas tem o livro?')).not.toBeInTheDocument();
+  });
+
+  it('says where the club should be today, and when it meets', async () => {
+    const { backend } = await chosenOnMonday(98);
+    const plan = planReading(brt('2026-12-07T15:00:00'), 98);
+    clockAt(brt('2026-12-10T13:00:00'));
+    renderAsMember(<ReadingPage />, 'lia', { backend });
+
+    expect(
+      await screen.findByText('Hoje é o dia 4 de 9: o clube deve estar na página 48.'),
+    ).toBeInTheDocument();
+    const meeting = screen.getByText('Reunião', { selector: 'dt' }).nextElementSibling;
+    expect(meeting).toHaveTextContent(formatDay(plan.meeting));
+    expect(screen.getByText('Páginas', { selector: 'dt' }).nextElementSibling).toHaveTextContent(
+      '98',
+    );
+  });
+
+  it('says when the count starts for a book chosen before the Monday', async () => {
+    clockAt(brt('2026-12-02T15:00:00'));
+    const backend = emptyClub();
+    await soloRound(backend, makeBook({ title: 'Torto Arado', pages: 98 }));
+    renderAsMember(<ReadingPage />, 'lia', { backend });
+
+    expect(
+      await screen.findByText(`A contagem começa ${formatNoon(brt('2026-12-07T12:00:00'))}.`),
+    ).toBeInTheDocument();
   });
 });
 
 describe('ReadingPage, the materials of the reading', () => {
+  // With a page count, nobody is asked for one: the materials form is the only one.
   async function readingBy(
     uid: string,
-    book = makeBook({ title: 'Torto Arado', synopsis: null, synopsisUrl: null }),
+    book = makeBook({ title: 'Torto Arado', synopsis: null, synopsisUrl: null, pages: 212 }),
   ) {
     const backend = emptyClub();
     await soloRound(backend, book);
@@ -221,6 +395,7 @@ describe('ReadingPage, the materials of the reading', () => {
         title: 'Torto Arado',
         synopsis: 'Duas irmãs no sertão baiano.',
         synopsisUrl: 'https://pt.wikipedia.org/wiki/Torto_Arado',
+        pages: 212,
       }),
     );
     expect(await screen.findByText('Duas irmãs no sertão baiano.')).toBeInTheDocument();

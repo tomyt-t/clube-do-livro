@@ -10,6 +10,7 @@ import {
   answerNominationCall,
   castBallot,
   markFinished,
+  setReadingPages,
   saveMemberProfile,
   setReadingMaterials,
 } from './member-writes';
@@ -68,6 +69,11 @@ export function createFirebaseClub({ db }: FirebaseServices): ClubPort {
     watchHasFinished: (cycleId, uid, subscriber) =>
       listenToDoc(refs.reader(db, cycleId, uid), (snapshot) => snapshot.exists(), subscriber),
 
+    watchReaders: (cycleId, subscriber) =>
+      listenToQuery(refs.readers(db, cycleId), (id) => id, subscriber),
+
     markFinished: ({ cycleId, uid }) => guard(markFinished(db, cycleId, uid)),
+
+    setReadingPages: ({ cycleId, pages }) => guard(setReadingPages(db, cycleId, pages)),
   };
 }

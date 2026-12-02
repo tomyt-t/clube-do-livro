@@ -58,6 +58,7 @@ describe('toCycle', () => {
     };
     expect(toCycle('c3', { ...raw, winner })?.winner).toEqual({
       ...winner,
+      book: { ...winner.book, pages: null },
       decidedAt: at,
       drawnFrom: ['a', 'n1'],
       display: 'text',
@@ -127,7 +128,15 @@ describe('toBook', () => {
       synopsisUrl: null,
       coverUrl: null,
       coverSourceUrl: null,
+      pages: null,
     });
+  });
+
+  it('reads a page count the club can plan by, and takes anything else for none', () => {
+    expect(toBook({ title: 'A', pages: 212 })?.pages).toBe(212);
+    for (const pages of [0, -5, 12.5, 10_001, '212', null]) {
+      expect(toBook({ title: 'A', pages })?.pages).toBeNull();
+    }
   });
 
   it('credits only known synopsis sources, and only with a text', () => {

@@ -203,7 +203,7 @@ describe('answering again after a let-go', () => {
       method: 'first-choices',
       drawnFrom: [],
       results,
-      startReading: true,
+      replaces: null,
     });
     await assertSucceeds(declared);
   });

@@ -1,9 +1,10 @@
-import { cycleIdFor, everyone } from '@/domain/flow';
+import { cycleIdFor, isRoundDue } from '@/domain/flow';
+import { planOf } from '@/domain/schedule';
 import type { Cycle, CycleId } from '@/domain/types';
 
 import type { FlowPort } from '../backend';
 
-import { allowWhen, deny, pause, type DemoContext } from './context';
+import { allowWhen, deny, isAdmin, pause, type DemoContext } from './context';
 import { cycleIn, newDemoCycle } from './cycles';
 import type { DemoState } from './state';
 
@@ -28,33 +29,64 @@ function start(state: DemoState, cycleId: CycleId) {
   });
 }
 
-type ReadingSteps = Pick<FlowPort, 'finishAndOpenNext' | 'finishReading' | 'startReading'>;
+type ReadingSteps = Pick<
+  FlowPort,
+  'openRound' | 'finishAndOpenNext' | 'finishReading' | 'startReading'
+>;
 
-/** Ending a book and starting the next: any member once it is time, the organizer always. */
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Mirrors the rules' `isAboutADayAway`: a device's clock may be a little off. */
+const isAboutADayAway = (deadline: Date, now: Date) =>
+  Math.abs(deadline.getTime() - (now.getTime() + DAY_MS)) < DAY_MS / 24;
+
+/** Mirrors the rules' `closesNominationsInTime`. */
+function closesInTime(reading: Cycle, deadline: Date, now: Date): boolean {
+  const close = planOf(reading)?.nominationsClose;
+  return close && close.getTime() > now.getTime()
+    ? deadline.getTime() === close.getTime()
+    : isAboutADayAway(deadline, now);
+}
+
+/**
+ * Opening the next round while a book is read: any member once it is due,
+ * the organizer always. Only the organizer ends a book by hand; otherwise
+ * it ends when the next one is chosen (see `declareWinner`).
+ */
 export function readingSteps(context: DemoContext, members: () => number): ReadingSteps {
   const { store } = context;
-  const everyoneFinished = (cycle: Cycle) => everyone(cycle.finishedReaders, members());
 
   return {
-    finishAndOpenNext: async ({ cycleId, nextNumber }) => {
+    openRound: async ({ number, nominationDeadline }) => {
+      await pause(context);
+      const reading = cycleIn(store.current, cycleIdFor(number - 1), 'reading');
+      const now = new Date();
+      const id = cycleIdFor(number);
+      if (id in store.current.cycles) deny();
+      allowWhen(context, isRoundDue(reading, members(), now));
+      if (!isAdmin(context) && !closesInTime(reading, nominationDeadline, now)) deny();
+      store.update((state) => {
+        state.cycles[id] = newDemoCycle(id, number, nominationDeadline);
+      });
+      return id;
+    },
+
+    finishAndOpenNext: async ({ cycleId, nextNumber, nominationDeadline }) => {
       await pause(context);
       const cycle = cycleIn(store.current, cycleId, 'reading');
-      allowWhen(context, everyoneFinished(cycle));
+      allowWhen(context, false);
       const nextId = cycleIdFor(nextNumber);
       if (nextNumber !== cycle.number + 1 || nextId in store.current.cycles) deny();
       store.update((state) => {
         end(state, cycleId);
-        state.cycles[nextId] = newDemoCycle(nextId, nextNumber, null);
+        state.cycles[nextId] = newDemoCycle(nextId, nextNumber, nominationDeadline);
       });
       return nextId;
     },
 
     finishReading: async ({ cycleId, startNext }) => {
       await pause(context);
-      const cycle = cycleIn(store.current, cycleId, 'reading');
-      // A member ends the book only if its next round is already open.
-      const opened = cycleIdFor(cycle.number + 1) in store.current.cycles;
-      allowWhen(context, everyoneFinished(cycle) && opened);
+      cycleIn(store.current, cycleId, 'reading');
+      allowWhen(context, false);
       if (startNext !== null) {
         const queued = cycleIn(store.current, startNext, 'upcoming');
         allowWhen(context, !waitsForPrevious(store.current, queued, cycleId));

@@ -5,6 +5,7 @@ import type { Cycle, OwnAnswer } from '@/domain/types';
 import { ownNominationOf } from '@/domain/voting';
 import { useMember } from '@/features/auth/session';
 import {
+  useMayTakePart,
   useMemberCount,
   useNominations,
   useOwnAnswer,
@@ -12,10 +13,11 @@ import {
 } from '@/features/club/use-club';
 import type { Watched } from '@/app/use-watch';
 import { describeError } from '@/ui/describe-error';
-import { peopleOutOf, RESPONDED, until } from '@/ui/format';
+import { peopleOutOf, RESPONDED, timeToAct } from '@/ui/format';
 import { Notice } from '@/ui/Notice';
 import { PageSide } from '@/ui/Page';
 import { Loading } from '@/ui/Spinner';
+import { useNow } from '@/ui/use-now';
 
 import { NominationForm } from './NominationForm';
 import { HiddenNominations } from './HiddenNominations';
@@ -47,7 +49,8 @@ interface AnswerAreaProps {
 
 /** The member's part: the form, or what they already answered. */
 function AnswerArea({ cycle, uid, answer }: AnswerAreaProps) {
-  if (answer.status === 'loading') return <Loading />;
+  const mayTakePart = useMayTakePart(cycle, uid);
+  if (answer.status === 'loading' || mayTakePart === null) return <Loading />;
   if (answer.status === 'error') {
     return <Notice tone="error">{describeError(answer.error)}</Notice>;
   }
@@ -63,6 +66,14 @@ function AnswerArea({ cycle, uid, answer }: AnswerAreaProps) {
     );
   }
   if (answer.value) return <OwnAnswerNote answer={answer.value} />;
+  if (!mayTakePart) {
+    return (
+      <Notice title="Você precisa terminar o livro para indicar">
+        Só quem terminou a leitura atual indica e vota nesta rodada. Quando terminar, marque
+        “Terminei o livro” na página Lendo.
+      </Notice>
+    );
+  }
   if (isPastDeadline(cycle.nominationDeadline)) {
     return (
       <Notice title="As indicações encerraram">
@@ -100,14 +111,15 @@ export function NominationStep({ cycle }: { cycle: Cycle }) {
   const { user } = useMember();
   const answer = useOwnAnswer(cycle.id, user.uid);
   const members = useMemberCount();
-  const closed = isPastDeadline(cycle.nominationDeadline);
+  const now = useNow();
+  const closed = isPastDeadline(cycle.nominationDeadline, now);
   const own =
     answer.status === 'ready' && !isLetGo(answer.value, cycle)
       ? ownNominationOf(answer.value)
       : null;
   const ownNomination = useOwnNomination(cycle.id, own);
   const meta = [
-    closed ? null : until(cycle.nominationDeadline),
+    closed ? null : timeToAct(cycle.nominationDeadline, 'indicar', now),
     peopleOutOf(cycle.responses, members, RESPONDED),
   ];
 

@@ -377,8 +377,11 @@ describe('the expression budget at the largest round', () => {
     );
   });
 
-  /** Nobody voted on the largest ballot: a draw among all, with the round before in `previous`. */
-  async function drawAll(persona: Persona, previous: string, startReading: boolean) {
+  /**
+   * Nobody voted on the largest ballot: a draw among all, with the round
+   * before in `previous`; `replacing` ends it in the same batch.
+   */
+  async function drawAll(persona: Persona, previous: string, replacing: boolean) {
     const zeros = Object.fromEntries(OPTIONS.map((id) => [id, 0]));
     const results = { votes: zeros, firsts: zeros };
     await seedTallying(env, { options: OPTIONS, ...results });
@@ -394,21 +397,21 @@ describe('the expression budget at the largest round', () => {
       method: 'draw',
       drawnFrom: drawOrder(OPTIONS, OPTIONS),
       results,
-      startReading,
+      replaces: replacing ? 'ciclo-0' : null,
     });
   }
 
   // Measured with padded copies of the rules at 20 options: the member's 20-way draw passed with
   // only 1 to 3 extra `(1 == 1) &&` terms in declaresWinner. The ballot is now capped lower.
   it('held: a member declares the largest draw after a finished round, starting the reading', async () => {
-    await assertSucceeds(drawAll(caio, 'finished', true));
+    await assertSucceeds(drawAll(caio, 'finished', false));
   });
 
-  it('held: a member declares the largest draw while the round before is read, so it waits', async () => {
-    await assertSucceeds(drawAll(caio, 'reading', false));
+  it('held: a member declares the largest draw while the round before is read, replacing it', async () => {
+    await assertSucceeds(drawAll(caio, 'reading', true));
   });
 
-  it('gives nobody, not even the organizer, a say on whether the winner waits', async () => {
-    await assertFails(drawAll(admin, 'reading', true));
+  it('never starts the winner beside the book being read, not even for the organizer', async () => {
+    await assertFails(drawAll(admin, 'reading', false));
   });
 });

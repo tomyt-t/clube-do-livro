@@ -44,16 +44,16 @@ export function canOpenNominations(cycles: readonly Cycle[]): boolean {
 }
 
 /**
- * What the end of the book being read leads to. A round opened ahead of time
- * never ends without a book (see `canEndEmptyRound`): it is either still
- * running or waiting with the book it chose.
+ * What comes after the book being read. The round after it opens while it
+ * is still read, and its winner replaces it; a round opened during the book
+ * never ends without one (see `canEndEmptyRound`).
  */
 export type AfterReading =
-  /** No round was opened after it: the next one opens as it ends. */
+  /** No round yet: it opens when everyone finished the book, or on the Saturday before the meeting. */
   | { kind: 'opens-round'; number: number }
-  /** The round opened ahead of time already chose a book: it starts. */
+  /** A book chosen before the calendar waits its turn: it starts when this one ends. */
   | { kind: 'starts-reading'; cycle: Cycle }
-  /** The round opened ahead of time is still running, and goes on. */
+  /** The next round is running: its winner replaces this book. */
   | { kind: 'round-goes-on'; cycle: Cycle };
 
 export function afterReading(
@@ -74,14 +74,16 @@ export function waitsForPrevious(cycles: readonly Cycle[], cycle: Pick<Cycle, 'n
 }
 
 /**
- * A decided book starts right away, unless the round before is still being
- * read (or waiting to be): then it waits its turn. The rules check the same.
+ * A decided book starts right away and replaces the book still being read,
+ * which ends in the same step: the book of the round before, if it is read.
+ * The rules check the same.
  */
-export function statusAfterDecision(
+export function bookReplacedBy(
   cycles: readonly Cycle[],
   decided: Pick<Cycle, 'number'>,
-): 'reading' | 'upcoming' {
-  return waitsForPrevious(cycles, decided) ? 'upcoming' : 'reading';
+): Cycle | null {
+  const previous = cycles.find((other) => other.number === decided.number - 1);
+  return previous?.status === 'reading' ? previous : null;
 }
 
 export type ElectionStep = 'nominations' | 'voting' | 'result';

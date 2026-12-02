@@ -1,0 +1,44 @@
+/* The book's pace and meeting, under the book. */
+.pace {
+  margin-block-start: var(--space-4);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+
+.today {
+  margin-block-start: var(--space-1);
+  color: var(--ink-2);
+}
+
+.prompt {
+  display: grid;
+  gap: var(--space-2);
+  margin-block-start: var(--space-4);
+  max-inline-size: 24rem;
+}
+
+.label {
+  font-weight: 650;
+}
+
+.hint {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.row {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.input {
+  inline-size: 7rem;
+  min-block-size: 2.5rem;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}

@@ -6,8 +6,9 @@ import { isLetGoSettled, type ConflictGroup, type CycleReview } from '@/domain/r
 import type { Cycle } from '@/domain/types';
 import { useCycles, useMemberCount } from '@/features/club/use-club';
 import type { Backend } from '@/services/backend';
-import { advance, openNominations, openVoting } from '@/services/election';
-import { peopleOutOf, RESPONDED, VOTED } from '@/ui/format';
+import { planOf } from '@/domain/schedule';
+import { advance, deadlineForNextRound, openNominations, openVoting } from '@/services/election';
+import { formatNoon, peopleOutOf, RESPONDED, VOTED } from '@/ui/format';
 import { Loading } from '@/ui/Spinner';
 
 import { ActionLine, type LineAction, type LineView } from './ActionLine';
@@ -141,20 +142,23 @@ function chosenView(cycle: Cycle, reading: Cycle | null, { backend }: Context): 
  */
 function closedView(reading: Cycle, { backend, cycles }: Context): LineView {
   const number = String(nextCycleNumber(cycles));
+  const plan = planOf(reading);
+  const opens = plan
+    ? `As indicações abrem sozinhas ${formatNoon(plan.nominationsOpen)}, ou antes, quando todos terminarem a leitura.`
+    : 'As indicações abrem quando todos terminarem a leitura (sem o número de páginas, não há data).';
+  const closes = formatNoon(deadlineForNextRound(cycles));
   return {
     headline: `Rodada ${number}: indicações fechadas`,
-    detail:
-      'As indicações abrem quando todos terminarem a leitura. ' +
-      'Se preferir, libere agora: o clube escolhe a próxima enquanto lê.',
+    detail: `${opens} Se preferir, libere agora.`,
     action: {
       label: 'Liberar indicações',
       confirm: {
         title: 'Liberar as indicações agora?',
         body:
           `A rodada ${number} abre enquanto o clube ainda lê ${titleOf(reading)}. ` +
-          'A leitura continua, e a escolhida espera a vez.',
+          `As indicações fecham ${closes}, e a votação um dia depois. O livro escolhido substitui o atual.`,
       },
-      run: () => openNominations(backend.admin, cycles, null),
+      run: () => openNominations(backend.admin, cycles),
     },
   };
 }
@@ -169,7 +173,7 @@ function viewOf(round: Round, context: Context): LineView {
         action: {
           label: 'Abrir indicações',
           confirm: null,
-          run: () => openNominations(backend.admin, cycles, null),
+          run: () => openNominations(backend.admin, cycles),
         },
       };
     case 'nominating':

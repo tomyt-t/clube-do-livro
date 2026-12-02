@@ -73,7 +73,8 @@ export function CycleRecord({ cycle, anchor, readable = false }: CycleRecordProp
           </h2>
           {author && <p className={styles.author}>{author}</p>}
           <p className={styles.meta}>
-            {asSentence(readingPeriod(cycle))} Escolhida {CHOSEN[cycle.winner.method]}.
+            {asSentence(readingPeriod(cycle))} Escolhida {CHOSEN[cycle.winner.method]}. Páginas:{' '}
+            {cycle.winner.book.pages ?? '--'}.
           </p>
         </div>
       </header>

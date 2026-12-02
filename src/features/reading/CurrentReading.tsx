@@ -2,6 +2,7 @@ import { useId } from 'react';
 
 import { splitTitle } from '@/domain/book';
 import type { AfterReading } from '@/domain/cycle';
+import { planOf } from '@/domain/schedule';
 import type { Cycle, Winner } from '@/domain/types';
 import { CHOSEN } from '@/features/club/methods';
 import { ReadHereButton } from '@/features/reader/ReadHereButton';
@@ -17,6 +18,7 @@ import styles from './CurrentReading.module.css';
 import { FinishedReading } from './FinishedReading';
 import { materialsOf, shownSynopsis } from './materials';
 import { ReadingMaterials } from './ReadingMaterials';
+import { ReadingPlan } from './ReadingPlan';
 import { ReadingSynopsis } from './ReadingSynopsis';
 
 /** Long titles step down a size so they do not break mid-word on a phone. */
@@ -69,6 +71,7 @@ export function CurrentReading({ cycle, winner, after }: CurrentReadingProps) {
   const titleId = useId();
   const { title, author } = splitTitle(winner.book.title);
   const synopsis = shownSynopsis(winner);
+  const meeting = planOf(cycle)?.meeting ?? null;
 
   return (
     <article className={styles.reading} aria-labelledby={titleId}>
@@ -85,6 +88,8 @@ export function CurrentReading({ cycle, winner, after }: CurrentReadingProps) {
           {author && <p className={styles.author}>{author}</p>}
         </div>
       </div>
+      {cycle.status === 'reading' && <FinishedReading cycle={cycle} after={after} />}
+      <ReadingPlan cycle={cycle} />
 
       <PageSide>
         <dl className={styles.facts}>
@@ -100,17 +105,20 @@ export function CurrentReading({ cycle, winner, after }: CurrentReadingProps) {
             <dt>Indicações</dt>
             <dd>{countOf(Math.max(cycle.options.length, 1), 'leitura', 'leituras')}</dd>
           </div>
+          <div>
+            <dt>Páginas</dt>
+            <dd>{winner.book.pages ?? '--'}</dd>
+          </div>
+          <div>
+            <dt>Reunião</dt>
+            <dd>{meeting ? formatDay(meeting) : '--'}</dd>
+          </div>
         </dl>
       </PageSide>
 
       {synopsis !== null && <ReadingSynopsis book={winner.book} text={synopsis} />}
       <ReadingActions cycle={cycle} winner={winner} showsText={synopsis !== null} />
       <ReadingMaterials cycle={cycle} winner={winner} />
-      {cycle.status === 'reading' && (
-        <PageSide>
-          <FinishedReading cycle={cycle} after={after} />
-        </PageSide>
-      )}
     </article>
   );
 }

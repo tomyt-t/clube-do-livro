@@ -4,6 +4,7 @@ import { makeCycle } from '@/test/factories';
 
 import {
   afterReading,
+  bookReplacedBy,
   canEndEmptyRound,
   canOpenNominations,
   electionStep,
@@ -13,7 +14,6 @@ import {
   finishedCycles,
   isPastDeadline,
   nextCycleNumber,
-  statusAfterDecision,
 } from './cycle';
 
 const finishedOne = makeCycle({ number: 1, status: 'finished' });
@@ -50,16 +50,17 @@ describe('cycle selectors', () => {
   });
 });
 
-describe('statusAfterDecision', () => {
-  it('starts reading right away when the round before is over', () => {
-    expect(statusAfterDecision([finishedOne], { number: 2 })).toBe('reading');
-    expect(statusAfterDecision([], { number: 1 })).toBe('reading');
+describe('bookReplacedBy', () => {
+  it('replaces the book of the round before while it is being read', () => {
+    expect(bookReplacedBy([finishedOne, reading], { number: 4 })).toBe(reading);
   });
 
-  it('queues the book while the round before is being read, or waits its turn', () => {
-    expect(statusAfterDecision([reading], { number: 4 })).toBe('upcoming');
+  it('replaces nothing when the round before is over, missing, or not the one being read', () => {
+    expect(bookReplacedBy([finishedOne], { number: 2 })).toBeNull();
+    expect(bookReplacedBy([], { number: 1 })).toBeNull();
+    expect(bookReplacedBy([reading], { number: 5 })).toBeNull();
     const waiting = makeCycle({ number: 4, status: 'upcoming' });
-    expect(statusAfterDecision([reading, waiting], { number: 5 })).toBe('upcoming');
+    expect(bookReplacedBy([reading, waiting], { number: 5 })).toBeNull();
   });
 });
 

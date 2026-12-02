@@ -1,3 +1,5 @@
+import { isPageCount } from '@/domain/schedule';
+
 import { fetchJson, isRecord, listAt, textAt } from './http';
 
 import type { Candidate, Query, SourceRequest } from './types';
@@ -10,7 +12,7 @@ import type { Candidate, Query, SourceRequest } from './types';
  */
 
 const FIELDS =
-  'items(id,volumeInfo(title,subtitle,authors,publisher,publishedDate,description,industryIdentifiers,language,imageLinks/thumbnail,canonicalVolumeLink,infoLink,printType))';
+  'items(id,volumeInfo(title,subtitle,authors,publisher,publishedDate,description,industryIdentifiers,language,imageLinks/thumbnail,canonicalVolumeLink,infoLink,printType,pageCount))';
 
 export function googleBooksUrl(query: Query, apiKey: string, portuguese: boolean): string {
   const terms = [`intitle:${query.title}`, query.author ? `inauthor:${query.author}` : ''];
@@ -50,6 +52,11 @@ function yearOf(info: Record<string, unknown>): number | null {
   return Number.isNaN(year) ? null : year;
 }
 
+/** A page count a catalog gives: a whole number the club can plan by, or nothing. */
+export function pagesOf(value: unknown): number | null {
+  return isPageCount(value) ? value : null;
+}
+
 /** The volume's page, kept as the source of its cover and blurb. */
 function pageOf(info: Record<string, unknown>): string | null {
   const page = textAt(info, 'canonicalVolumeLink') ?? textAt(info, 'infoLink');
@@ -84,6 +91,7 @@ function toCandidate(item: unknown): Candidate | null {
     year: yearOf(info),
     isbn: isbnOf(info),
     kind: 'book',
+    pages: pagesOf(info.pageCount),
     ...coverAndBlurb(info, sourceUrl),
   };
 }

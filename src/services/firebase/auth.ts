@@ -6,6 +6,7 @@ import {
   signInWithEmailLink,
   signInWithPopup,
   signOut,
+  updateProfile,
   type User,
 } from 'firebase/auth';
 import { getDoc, type Firestore } from 'firebase/firestore';
@@ -143,5 +144,10 @@ export function createFirebaseAuth(services: FirebaseServices): AuthPort {
     },
 
     checkAccess: (user) => lookUpAccess(services, user),
+
+    setDisplayName: async (name) => {
+      const user = auth.currentUser;
+      if (user) await guard(updateProfile(user, { displayName: name.trim() }));
+    },
   };
 }

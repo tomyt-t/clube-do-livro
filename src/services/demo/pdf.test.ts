@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { PDF_EDIT_WINDOW_MS } from '@/domain/pdf';
-import { cycleOf, emptyClub, finishAs, MEMBERS, settle, soloRound } from '@/test/backend';
+import { answerAs, cycleOf, emptyClub, finishAs, MEMBERS, settle, soloRound } from '@/test/backend';
 import { makeBook } from '@/test/factories';
 
 import type { DemoBackend } from '.';
@@ -134,10 +134,8 @@ describe('clearing the PDF', () => {
   it('waits for the reading after the book to be over, then any device clears it', async () => {
     const { backend, cycleId } = await reading();
     await attachAs(backend, cycleId, 'rafa');
-    // The next book is chosen while this one is read, then this one ends.
+    // The next book is chosen while this one is read, and replaces it.
     const next = await soloRound(backend, makeBook({ title: 'Livro seguinte' }));
-    for (const uid of MEMBERS) await finishAs(backend, cycleId, uid);
-    await settle(backend);
     expect((await cycleOf(backend, cycleId)).status).toBe('finished');
     expect((await cycleOf(backend, next)).status).toBe('reading');
 
@@ -147,7 +145,17 @@ describe('clearing the PDF', () => {
     ).rejects.toMatchObject(denied);
     expect(await readAs(backend, cycleId, 'teo')).toHaveLength(3000);
 
+    // Everyone finishing the next book opens the round after it; that round's
+    // winner replaces it, and only then is the reading after this book over.
     for (const uid of MEMBERS) await finishAs(backend, next, uid);
+    await settle(backend);
+    expect((await cycleOf(backend, next)).status).toBe('reading');
+    expect(await readAs(backend, cycleId, 'teo')).toHaveLength(3000);
+    const third = 'ciclo-3';
+    await answerAs(backend, third, 'julia', makeBook({ title: 'Terceiro livro' }));
+    for (const uid of MEMBERS.filter((member) => member !== 'julia')) {
+      await answerAs(backend, third, uid, null);
+    }
     await settle(backend);
     expect((await cycleOf(backend, next)).status).toBe('finished');
     const cleared = await cycleOf(backend, cycleId);

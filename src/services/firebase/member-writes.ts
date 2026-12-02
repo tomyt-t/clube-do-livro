@@ -148,6 +148,11 @@ export async function markFinished(db: Firestore, cycleId: CycleId, uid: MemberI
  * `isReadingNominator`): its link, whether the page shows the synopsis text
  * or only that link, and a link to its PDF.
  */
+/** The page count of the book being read; the rules say who may set it, and when. */
+export async function setReadingPages(db: Firestore, cycleId: CycleId, pages: number) {
+  await updateDoc(refs.cycle(db, cycleId), { 'winner.book.pages': pages });
+}
+
 export async function setReadingMaterials(
   db: Firestore,
   cycleId: CycleId,

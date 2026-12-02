@@ -57,6 +57,8 @@ describe('composeBook', () => {
       synopsisUrl: 'https://aleph.com.br/products/duna',
       coverUrl: 'https://cdn.shopify.com/capa.png?width=800',
       coverSourceUrl: 'https://aleph.com.br/products/duna',
+      // The page count comes from its own field (see `ReviewNomination`).
+      pages: null,
     });
   });
 

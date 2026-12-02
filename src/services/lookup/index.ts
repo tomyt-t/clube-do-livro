@@ -199,11 +199,13 @@ export async function lookupBook(text: string, options: LookupOptions): Promise<
     .filter((work) => chosen.score - work.score <= 1)
     .slice(0, 2)
     .map(summarize);
+  const pages = chosen.members.map((m) => m.candidate.pages ?? null).find((n) => n !== null);
   return {
     work: summarize(chosen),
     covers,
     synopses,
     others,
+    pages: pages ?? null,
     ...(approximate ? { approximate } : {}),
   };
 }

@@ -33,6 +33,11 @@ describe('normalizeBook', () => {
     expect(book).toMatchObject({ synopsis: null, synopsisSource: null });
   });
 
+  it('keeps the page count, missing on older nominations', () => {
+    expect(normalizeBook(makeBook({ pages: 212 })).pages).toBe(212);
+    expect(normalizeBook(makeBook()).pages).toBeNull();
+  });
+
   it('turns blank links into missing links', () => {
     const book = normalizeBook(
       makeBook({ coverUrl: '   ', synopsisUrl: ' ', coverSourceUrl: ' ' }),
@@ -78,6 +83,15 @@ describe('validateBook', () => {
 
   it("forgets a cover's source when the cover is taken away", () => {
     expect(normalizeBook(makeBook({ coverUrl: ' ' })).coverSourceUrl).toBeNull();
+  });
+
+  it('takes a page count the club can plan by, or none', () => {
+    expect(validateBook(makeBook({ pages: 212 }))).toEqual([]);
+    expect(validateBook(makeBook({ pages: null }))).toEqual([]);
+    expect(validateBook(makeBook())).toEqual([]);
+    for (const pages of [0, -3, 12.5, 10_001]) {
+      expect(validateBook(makeBook({ pages }))).toEqual(['pages-invalid']);
+    }
   });
 
   it('requires a title within the limit', () => {

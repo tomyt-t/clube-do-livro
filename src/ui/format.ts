@@ -93,3 +93,38 @@ export function joinNames(names: readonly string[]): string {
   if (names.length <= 1) return names.join('');
   return `${names.slice(0, -1).join(', ')} e ${names.at(-1) ?? ''}`;
 }
+
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+
+/**
+ * How long until a deadline, said the way people say it: "17 horas",
+ * "cerca de 1 hora", "cerca de 30 minutos", "poucos minutos". Null once it
+ * has passed.
+ */
+export function timeLeft(deadline: Date, now: Date = new Date()): string | null {
+  const left = deadline.getTime() - now.getTime();
+  if (left <= 0) return null;
+  if (left >= 2 * DAY_MS) return `${String(Math.floor(left / DAY_MS))} dias`;
+  if (left >= 2 * HOUR_MS) return `${String(Math.floor(left / HOUR_MS))} horas`;
+  if (left >= HOUR_MS) return 'cerca de 1 hora';
+  const minutes = Math.round(left / MINUTE_MS / 5) * 5;
+  return minutes >= 10 ? `cerca de ${String(minutes)} minutos` : 'poucos minutos';
+}
+
+/** "Você tem 17 horas para indicar.", or null once the deadline passed. */
+export function timeToAct(deadline: Date | null, action: string, now: Date = new Date()) {
+  const left = deadline ? timeLeft(deadline, now) : null;
+  return left ? `Você tem ${left} para ${action}.` : null;
+}
+
+/** "sábado, 19 de dez., 12h": a day of the club's calendar (always at noon). */
+export function formatNoon(date: Date): string {
+  return `${formatWeekday(date)}, 12h`;
+}
+
+/** "212 páginas", or "--" when the count is not known. */
+export function formatPages(pages: number | null | undefined): string {
+  return pages ? `${pages.toLocaleString('pt-BR')} páginas` : '--';
+}

@@ -50,6 +50,7 @@ export function NominationList({
                   <div className={styles.rowText}>
                     <p className={styles.rowTitle}>{title}</p>
                     {author && <p className={styles.rowAuthor}>{author}</p>}
+                    <p className={styles.rowAuthor}>Páginas: {book.pages ?? '--'}</p>
                   </div>
                   {id === own && <span className={styles.tag}>Sua indicação</span>}
                 </motion.li>

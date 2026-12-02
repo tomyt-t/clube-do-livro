@@ -66,6 +66,11 @@ export interface AuthPort {
   completeSignInLink(email?: string): Promise<LinkSignInResult>;
   signOut(): Promise<void>;
   checkAccess(user: SessionUser): Promise<Access>;
+  /**
+   * The name the account shows, for accounts with none (signed in by email
+   * link): every later sign-in saves it as the member's name in the club.
+   */
+  setDisplayName(name: string): Promise<void>;
 }
 
 // ------------------------------------------------------------------- club
@@ -153,8 +158,15 @@ export interface ClubPort {
   /** The member count that "everyone" refers to; zero until the organizer sets it. */
   watchSettings(subscriber: Subscriber<ClubSettings>): Unsubscribe;
   watchHasFinished(cycleId: CycleId, uid: MemberId, subscriber: Subscriber<boolean>): Unsubscribe;
-  /** "Acabei de ler!": final, and counted without saying who. */
+  /** Who marked the book as finished: the club sees it, as it decides who nominates and votes. */
+  watchReaders(cycleId: CycleId, subscriber: Subscriber<MemberId[]>): Unsubscribe;
+  /** "Terminei o livro": final. */
   markFinished(input: { cycleId: CycleId; uid: MemberId }): Promise<void>;
+  /**
+   * The page count of the book being read: its nominator adds a missing one,
+   * the organizer sets or corrects it at any time (it moves the calendar).
+   */
+  setReadingPages(input: { cycleId: CycleId; pages: number }): Promise<void>;
 }
 
 // ------------------------------------------------------------------- flow
@@ -176,7 +188,8 @@ export interface DeclareWinnerInput {
   drawnFrom: readonly NominationId[];
   /** The tally exactly as read, kept on the cycle for history. */
   results: VoteResults;
-  startReading: boolean;
+  /** The book being read, which the winner replaces in the same step; null when none is. */
+  replaces: CycleId | null;
 }
 
 /**
@@ -195,8 +208,17 @@ export interface FlowPort {
   /** Reads the tally, readable only once voting has closed. */
   readResults(cycleId: CycleId): Promise<VoteResults>;
   declareWinner(input: DeclareWinnerInput): Promise<void>;
-  /** Ends the book everyone finished and opens the next round, in one step. */
-  finishAndOpenNext(input: { cycleId: CycleId; nextNumber: number }): Promise<CycleId>;
+  /**
+   * Opens the round after the book being read, which goes on: once everyone
+   * finished it, or on the Saturday before its meeting (see `isRoundDue`).
+   */
+  openRound(input: { number: number; nominationDeadline: Date }): Promise<CycleId>;
+  /** The organizer ends the book by hand and opens the next round, in one step. */
+  finishAndOpenNext(input: {
+    cycleId: CycleId;
+    nextNumber: number;
+    nominationDeadline: Date | null;
+  }): Promise<CycleId>;
   /**
    * Ends the book when its next round was opened ahead of time. The reading
    * that round already chose (`startNext`) starts in the same step.

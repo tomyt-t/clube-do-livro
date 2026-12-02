@@ -29,6 +29,12 @@ export interface Book {
   coverUrl: string | null;
   /** The page the cover came from, required with a cover (older nominations lack it). */
   coverSourceUrl: string | null;
+  /**
+   * How many pages, found by the search or typed by whoever nominated it;
+   * the club reads 12 a day (see `domain/schedule.ts`). Missing on older
+   * nominations; the winner's nominator or the organizer may add it later.
+   */
+  pages?: number | null;
 }
 
 export type SynopsisSource =

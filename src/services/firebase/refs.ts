@@ -32,6 +32,7 @@ export const refs = {
     doc(db, 'cycles', cycleId, 'receipts', uid),
   reader: (db: Firestore, cycleId: CycleId, uid: MemberId) =>
     doc(db, 'cycles', cycleId, 'readers', uid),
+  readers: (db: Firestore, cycleId: CycleId) => collection(db, 'cycles', cycleId, 'readers'),
   /** One piece of the reading's PDF, by its place in the file (0, 1, 2...). */
   pdfChunk: (db: Firestore, cycleId: CycleId, index: number) =>
     doc(db, 'cycles', cycleId, 'pdf', String(index)),

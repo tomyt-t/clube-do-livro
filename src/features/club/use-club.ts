@@ -2,6 +2,8 @@ import { useCallback } from 'react';
 
 import { useBackend } from '@/app/services';
 import { useWatch, type Watched } from '@/app/use-watch';
+import { cycleIdFor } from '@/domain/flow';
+import { FIRST_GATED_ROUND, mayTakePart } from '@/domain/schedule';
 import type {
   ClubSettings,
   Cycle,
@@ -98,4 +100,25 @@ export function useHasVoted(cycleId: CycleId, uid: MemberId): Watched<boolean> {
     [club, cycleId, uid],
   );
   return useWatch(watch);
+}
+
+/** Who marked the book as finished. */
+export function useReaders(cycleId: CycleId): Watched<MemberId[]> {
+  const { club } = useBackend();
+  const watch = useCallback(
+    (s: Subscriber<MemberId[]>) => club.watchReaders(cycleId, s),
+    [club, cycleId],
+  );
+  return useWatch(watch);
+}
+
+/**
+ * Whether a member may nominate and vote in a round: from the gated round
+ * on, only who finished the book before it. Null while that is being read.
+ */
+export function useMayTakePart(round: Pick<Cycle, 'number'>, uid: MemberId): boolean | null {
+  const gated = round.number >= FIRST_GATED_ROUND;
+  const finished = useHasFinished(cycleIdFor(round.number - 1), uid);
+  if (!gated) return true;
+  return finished.status === 'ready' ? mayTakePart(round, finished.value) : null;
 }

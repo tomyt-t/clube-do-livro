@@ -1,4 +1,5 @@
 import { fetchJson, isRecord, listAt, textAt } from './http';
+import { pagesOf } from './google-books';
 
 import type { Candidate, FoundSynopsis, Query, SourceRequest } from './types';
 
@@ -16,6 +17,7 @@ const FIELDS = [
   'author_name',
   'first_publish_year',
   'cover_i',
+  'number_of_pages_median',
   'editions',
   'editions.key',
   'editions.title',
@@ -23,6 +25,7 @@ const FIELDS = [
   'editions.cover_i',
   'editions.isbn',
   'editions.publisher',
+  'editions.number_of_pages',
 ].join(',');
 
 export function openLibraryUrl(query: Query): string {
@@ -55,6 +58,7 @@ function editionParts(doc: Record<string, unknown>, workKey: string) {
     editionTitle: textAt(edition, 'title'),
     isbn: firstText(edition, 'isbn'),
     publisher: firstText(edition, 'publisher'),
+    pages: pagesOf(edition?.number_of_pages) ?? pagesOf(doc.number_of_pages_median),
     cover: cover ? { url: cover, sourceUrl: `https://openlibrary.org${page}` } : null,
   };
 }
@@ -64,7 +68,7 @@ function toCandidate(doc: unknown): Candidate | null {
   const title = textAt(doc, 'title');
   const key = textAt(doc, 'key');
   if (!title || !key) return null;
-  const { editionTitle, isbn, publisher, cover } = editionParts(doc, key);
+  const { editionTitle, isbn, publisher, pages, cover } = editionParts(doc, key);
   return {
     source: 'open-library',
     titles: editionTitle ? [title, editionTitle] : [title],
@@ -75,6 +79,7 @@ function toCandidate(doc: unknown): Candidate | null {
     year: typeof doc.first_publish_year === 'number' ? doc.first_publish_year : null,
     isbn,
     kind: 'book',
+    pages,
     cover,
     synopsis: null,
     work: { json: `https://openlibrary.org${key}.json`, url: `https://openlibrary.org${key}` },

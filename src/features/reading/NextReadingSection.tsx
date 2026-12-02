@@ -4,10 +4,16 @@ import { PATHS } from '@/app/paths';
 import { splitTitle } from '@/domain/book';
 import type { Cycle } from '@/domain/types';
 import { useMember } from '@/features/auth/session';
-import { useHasVoted, useMemberCount, useOwnAnswer } from '@/features/club/use-club';
+import {
+  useHasVoted,
+  useMayTakePart,
+  useMemberCount,
+  useOwnAnswer,
+} from '@/features/club/use-club';
 import { LinkButton } from '@/ui/Button';
 import { cx } from '@/ui/cx';
-import { peopleOutOf, RESPONDED, until, VOTED } from '@/ui/format';
+import { peopleOutOf, RESPONDED, timeToAct, VOTED } from '@/ui/format';
+import { useNow } from '@/ui/use-now';
 
 import { nextReadingOf, type NextReading } from './next-reading';
 import styles from './NextReadingSection.module.css';
@@ -39,10 +45,24 @@ function ElectionLink({ done, label }: { done: boolean; label: string }) {
   );
 }
 
+/** The round's line for a member who has not finished the book before it. */
+function Locked({ headline, action }: { headline: string; action: string }) {
+  return (
+    <Line
+      headline={headline}
+      details={[
+        `Você precisa terminar o livro para ${action}. Marque “Terminei o livro” logo abaixo dele.`,
+      ]}
+    />
+  );
+}
+
 function Nominating({ cycle, closed }: { cycle: Cycle; closed: boolean }) {
   const { user } = useMember();
   const answer = useOwnAnswer(cycle.id, user.uid);
   const members = useMemberCount();
+  const mayTakePart = useMayTakePart(cycle, user.uid);
+  const now = useNow();
   if (closed) {
     return <Line headline="Indicações encerradas" details={['A votação abre em breve.']} />;
   }
@@ -57,11 +77,15 @@ function Nominating({ cycle, closed }: { cycle: Cycle; closed: boolean }) {
   }
 
   const answered = answer.status === 'ready' && answer.value !== null;
+  if (!answered && mayTakePart === false) {
+    return <Locked headline="Indicações abertas" action="indicar" />;
+  }
   const responses = peopleOutOf(cycle.responses, members, RESPONDED);
+  const left = answered ? null : timeToAct(cycle.nominationDeadline, 'indicar', now);
   return (
     <Line
       headline="Indicações abertas"
-      details={[until(cycle.nominationDeadline), responses, answered ? 'Você já respondeu.' : null]}
+      details={[left, responses, answered ? 'Você já respondeu.' : null]}
       action={answer.status === 'ready' && <ElectionLink done={answered} label="Indicar" />}
     />
   );
@@ -71,16 +95,20 @@ function Voting({ cycle, closed }: { cycle: Cycle; closed: boolean }) {
   const { user } = useMember();
   const voted = useHasVoted(cycle.id, user.uid);
   const members = useMemberCount();
+  const mayTakePart = useMayTakePart(cycle, user.uid);
+  const now = useNow();
   if (closed) {
     return <Line headline="Votação encerrada" details={['O resultado sai em breve.']} />;
   }
 
   const done = voted.status === 'ready' && voted.value;
+  if (!done && mayTakePart === false) return <Locked headline="Votação aberta" action="votar" />;
   const ballots = peopleOutOf(cycle.ballots, members, VOTED);
+  const left = done ? null : timeToAct(cycle.votingDeadline, 'votar', now);
   return (
     <Line
       headline="Votação aberta"
-      details={[until(cycle.votingDeadline), ballots, done ? 'Você já votou.' : null]}
+      details={[left, ballots, done ? 'Você já votou.' : null]}
       action={voted.status === 'ready' && <ElectionLink done={done} label="Votar" />}
     />
   );
@@ -106,7 +134,7 @@ function NextReadingLine({ next }: { next: NextReading }) {
         <Line
           headline="Nenhuma votação aberta"
           details={[
-            'As indicações abrem quando todos terminarem a leitura atual, ou antes, se quem organiza liberar.',
+            'As indicações abrem no sábado antes da reunião, ao meio-dia, ou antes, quando todos terminarem a leitura ou quem organiza liberar.',
           ]}
         />
       );

@@ -27,7 +27,7 @@ function ElectionOverview({ cycles }: { cycles: readonly Cycle[] }) {
       <EmptyState title="Nenhuma votação aberta">
         {findUpcoming(cycles)
           ? 'A próxima leitura já está escolhida. Novas indicações abrem depois que ela começar.'
-          : 'As indicações da próxima leitura abrem quando todos terminarem a leitura atual, ou antes, se quem organiza liberar.'}
+          : 'As indicações da próxima leitura abrem no sábado antes da reunião, ao meio-dia, ou antes, quando todos terminarem a leitura ou quem organiza liberar.'}
       </EmptyState>
     );
   }

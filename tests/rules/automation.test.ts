@@ -4,9 +4,11 @@ import {
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import {
+  collection,
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   serverTimestamp,
   setDoc,
   Timestamp,
@@ -15,6 +17,7 @@ import {
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { openingResults } from '@/domain/review';
+import { planReading } from '@/domain/schedule';
 import type { NominationId } from '@/domain/types';
 import { endEmptyRound, openCycle } from '@/services/firebase/admin-writes';
 import {
@@ -22,12 +25,17 @@ import {
   declareWinner,
   finishAndOpenNext,
   finishReading,
+  openRound,
   startReading,
   startVoting,
   recordReview,
   startReview,
 } from '@/services/firebase/flow-writes';
-import { answerNominationCall, markFinished } from '@/services/firebase/member-writes';
+import {
+  answerNominationCall,
+  markFinished,
+  setReadingPages,
+} from '@/services/firebase/member-writes';
 
 import {
   admin,
@@ -44,6 +52,7 @@ import {
   N_ANA,
   N_BIA,
   PAST,
+  seedAllowlist,
   seedAnswered,
   seededResults,
   seedReading,
@@ -149,7 +158,7 @@ describe('declaring the winner', () => {
         method: 'votes',
         drawnFrom: [],
         results: seededResults(seed),
-        startReading: true,
+        replaces: null,
       });
     await assertFails(declare(N_BIA));
     await assertSucceeds(declare(N_ANA));
@@ -173,49 +182,213 @@ describe('Acabei de ler!', () => {
     await assertFails(finish(caio));
   });
 
-  it('keeps who finished private', async () => {
+  it('shows the club who finished', async () => {
     await seedReading(env, [ana]);
-    await assertSucceeds(getDoc(doc(dbAs(env, ana), 'cycles', CYCLE, 'readers', ana.uid)));
-    await assertFails(getDoc(doc(dbAs(env, bia), 'cycles', CYCLE, 'readers', ana.uid)));
+    const readers = collection(dbAs(env, bia), 'cycles', CYCLE, 'readers');
+    await assertSucceeds(getDoc(doc(readers, ana.uid)));
+    const listed = await getDocs(readers);
+    expect(listed.docs.map((reader) => reader.id)).toEqual([ana.uid]);
   });
 });
 
-describe('ending the book', () => {
-  it('opens the next round once everyone finished', async () => {
+const DAY_MS = 24 * 60 * 60 * 1000;
+const aDayFromNow = () => new Date(Date.now() + DAY_MS);
+
+/** The book of round 1, being read since `startedAt`, with a page count to plan by. */
+async function seedPlannedReading(readers: Persona[], startedAt: Date, pages: number) {
+  await seedReading(env, readers);
+  await withoutRules(env, (db) =>
+    updateDoc(doc(db, 'cycles', CYCLE), {
+      readingStartedAt: Timestamp.fromDate(startedAt),
+      'winner.book.pages': pages,
+    }),
+  );
+  return planReading(startedAt, pages);
+}
+
+const statusOf = async (cycleId: string) =>
+  (await getDoc(doc(asCaio(), 'cycles', cycleId))).get('status') as string;
+
+describe('the round after the book', () => {
+  it('opens by itself once everyone finished, and the book goes on', async () => {
     await seedReading(env, [admin, ana, bia, caio]);
-    await assertSucceeds(finishAndOpenNext(asCaio(), { cycleId: CYCLE, nextNumber: 2 }));
-
-    const db = asCaio();
-    expect((await getDoc(doc(db, 'cycles', CYCLE))).get('status')).toBe('finished');
-    expect((await getDoc(doc(db, 'cycles', 'ciclo-2'))).get('status')).toBe('nominating');
+    await assertSucceeds(openRound(asCaio(), { number: 2, nominationDeadline: aDayFromNow() }));
+    expect([await statusOf(CYCLE), await statusOf('ciclo-2')]).toEqual(['reading', 'nominating']);
   });
 
-  it('waits for everyone', async () => {
+  it('waits for everyone when the book has no page count', async () => {
     await seedReading(env, [ana, bia]);
-    await assertFails(finishAndOpenNext(asCaio(), { cycleId: CYCLE, nextNumber: 2 }));
+    await assertFails(openRound(asCaio(), { number: 2, nominationDeadline: aDayFromNow() }));
   });
 
-  it('never ends the book without a next round, or opens one without ending it', async () => {
+  it('closes nominations at noon on the Sunday of the meeting when it opens early', async () => {
+    const plan = await seedPlannedReading([admin, ana, bia, caio], new Date(), 98);
+    const input = (nominationDeadline: Date) => ({ number: 2, nominationDeadline });
+    await assertFails(openRound(asCaio(), input(aDayFromNow())));
+    await assertSucceeds(openRound(asCaio(), input(plan.nominationsClose)));
+  });
+
+  it('waits for the Saturday before the meeting', async () => {
+    const plan = await seedPlannedReading([ana], new Date(), 98);
+    await assertFails(
+      openRound(asCaio(), { number: 2, nominationDeadline: plan.nominationsClose }),
+    );
+  });
+
+  it('opens on its Saturday, with a day to nominate once that Sunday has passed', async () => {
+    const plan = await seedPlannedReading([ana], new Date(Date.now() - 60 * DAY_MS), 12);
+    await assertFails(
+      openRound(asCaio(), { number: 2, nominationDeadline: plan.nominationsClose }),
+    );
+    await assertSucceeds(openRound(asCaio(), { number: 2, nominationDeadline: aDayFromNow() }));
+  });
+
+  it('is never opened twice, nor with the book ended by a member', async () => {
     await seedReading(env, [admin, ana, bia, caio]);
     const db = asCaio();
     await assertFails(
       updateDoc(doc(db, 'cycles', CYCLE), { status: 'finished', finishedAt: serverTimestamp() }),
     );
     await assertFails(finishReading(db, { cycleId: CYCLE, startNext: null }));
-    await assertFails(
-      setDoc(doc(db, 'cycles', 'ciclo-2'), {
-        ...cycleData({ number: 2 }),
-        createdAt: serverTimestamp(),
-      }),
-    );
-    await assertFails(finishAndOpenNext(db, { cycleId: CYCLE, nextNumber: 3 }));
+    const ended = { cycleId: CYCLE, nextNumber: 2, nominationDeadline: aDayFromNow() };
+    await assertFails(finishAndOpenNext(db, ended));
+    await assertFails(openRound(db, { number: 3, nominationDeadline: aDayFromNow() }));
+    await assertSucceeds(openRound(db, { number: 2, nominationDeadline: aDayFromNow() }));
+    await assertFails(openRound(db, { number: 2, nominationDeadline: aDayFromNow() }));
+  });
+
+  it('may be opened by the organizer at any time, and the book goes on', async () => {
+    await seedReading(env, [ana]);
+    const input = { number: 2, nominationDeadline: aDayFromNow() };
+    await assertFails(openCycle(asCaio(), input));
+    await assertSucceeds(openCycle(dbAs(env, admin), input));
+
+    // Both move side by side: members answer the new round and keep finishing the book.
+    const answer = { cycleId: 'ciclo-2', uid: bia.uid, answer: { kind: 'pass' as const } };
+    await assertSucceeds(answerNominationCall(dbAs(env, bia), answer));
+    await assertSucceeds(markFinished(dbAs(env, bia), CYCLE, bia.uid));
+    expect(await statusOf(CYCLE)).toBe('reading');
+  });
+
+  it('lets the organizer end the book by hand, opening the round with it', async () => {
+    await seedReading(env, [ana]);
+    const ended = { cycleId: CYCLE, nextNumber: 2, nominationDeadline: aDayFromNow() };
+    await assertSucceeds(finishAndOpenNext(dbAs(env, admin), ended));
+    expect([await statusOf(CYCLE), await statusOf('ciclo-2')]).toEqual(['finished', 'nominating']);
   });
 });
 
-describe('nominations opened while the book is being read', () => {
+describe('deadlines', () => {
+  it('opens the list once the nomination deadline passed, without waiting for everyone', async () => {
+    await seedAnswered(env, { responses: 1, nominationIds: [N_ANA], nominationDeadline: PAST });
+    await assertSucceeds(startReview(asCaio(), CYCLE));
+  });
+
+  it('keeps the list closed before the deadline', async () => {
+    const future = Timestamp.fromDate(aDayFromNow());
+    await seedAnswered(env, { responses: 1, nominationIds: [N_ANA], nominationDeadline: future });
+    await assertFails(startReview(asCaio(), CYCLE));
+  });
+
+  it('closes the vote once its deadline passed, without waiting for everyone', async () => {
+    await seedVoting(env, { cycle: { ballots: 1, votingDeadline: PAST } });
+    await assertSucceeds(closeVoting(asCaio(), CYCLE));
+  });
+
+  it('opens the vote for a day past the nomination deadline, and no other time', async () => {
+    const due = new Date(Date.now() - 60_000);
+    await seedAnswered(env, {
+      nominationDeadline: Timestamp.fromDate(due),
+      review: { ids: [], groups: [] },
+    });
+    const open = (votingDeadline: Date | null) =>
+      startVoting(asCaio(), {
+        cycleId: CYCLE,
+        options: ALL_NOMINATIONS,
+        opening: openingResults(ALL_NOMINATIONS, {}),
+        votingDeadline,
+      });
+    await assertFails(open(null));
+    await assertFails(open(aDayFromNow()));
+    await assertSucceeds(open(new Date(due.getTime() + DAY_MS)));
+  });
+});
+
+describe('who takes part, from round 3 on', () => {
+  /** Round 2's book is read; round 3 is open for nominations. */
+  async function seedRoundThree(readers: Persona[]) {
+    await seedAllowlist(env);
+    await withoutRules(env, async (db) => {
+      await setDoc(doc(db, 'cycles', 'ciclo-2'), cycleData({ number: 2, status: 'reading' }));
+      for (const reader of readers) {
+        await setDoc(doc(db, 'cycles', 'ciclo-2', 'readers', reader.uid), {});
+      }
+      await setDoc(doc(db, 'cycles', 'ciclo-3'), cycleData({ number: 3 }));
+    });
+  }
+
+  const pass = (persona: Persona) =>
+    answerNominationCall(dbAs(env, persona), {
+      cycleId: 'ciclo-3',
+      uid: persona.uid,
+      answer: { kind: 'pass' },
+    });
+
+  it('lets only who finished the book before nominate', async () => {
+    await seedRoundThree([ana]);
+    await assertFails(pass(bia));
+    await assertSucceeds(pass(ana));
+  });
+
+  it('lets everyone take part in the rounds before', async () => {
+    await seedAllowlist(env);
+    await withoutRules(env, (db) => setDoc(doc(db, 'cycles', CYCLE), cycleData()));
+    const answer = { cycleId: CYCLE, uid: bia.uid, answer: { kind: 'pass' as const } };
+    await assertSucceeds(answerNominationCall(dbAs(env, bia), answer));
+  });
+});
+
+describe('the page count', () => {
+  /** Ana nominated the book being read. */
+  async function seedOwnReading(pages?: number) {
+    await seedReading(env);
+    await withoutRules(env, async (db) => {
+      await setDoc(doc(db, 'cycles', CYCLE, 'answers', ana.uid), { nominationId: N_ANA });
+      if (pages) await updateDoc(doc(db, 'cycles', CYCLE), { 'winner.book.pages': pages });
+    });
+  }
+
+  it('is added by whoever nominated the book, when it is missing', async () => {
+    await seedOwnReading();
+    await assertFails(setReadingPages(dbAs(env, bia), CYCLE, 98));
+    await assertFails(setReadingPages(dbAs(env, ana), CYCLE, 0));
+    await assertSucceeds(setReadingPages(dbAs(env, ana), CYCLE, 98));
+    // Once there, it sets the calendar: only the organizer changes it.
+    await assertFails(setReadingPages(dbAs(env, ana), CYCLE, 120));
+  });
+
+  it('is set or corrected by the organizer at any time', async () => {
+    await seedOwnReading(98);
+    await assertSucceeds(setReadingPages(dbAs(env, admin), CYCLE, 120));
+    await assertFails(setReadingPages(dbAs(env, admin), CYCLE, 20_000));
+  });
+
+  it('may come with a nomination', async () => {
+    await seedAllowlist(env);
+    await withoutRules(env, (db) => setDoc(doc(db, 'cycles', CYCLE), cycleData()));
+    const nominate = (pages: unknown) =>
+      answerNominationCall(dbAs(env, bia), {
+        cycleId: CYCLE,
+        uid: bia.uid,
+        answer: { kind: 'nominate', book: { ...bookFor(N_BIA), pages: pages as number } },
+      });
+    await assertFails(nominate(-3));
+    await assertSucceeds(nominate(212));
+  });
+});
+
+describe('a book chosen before the calendar, left waiting', () => {
   const NEXT = 'ciclo-2';
-  const everyoneRead = [admin, ana, bia, caio];
-  /** Round 2 already decided, waiting for the book of round 1 to end. */
   const CHOSEN = {
     status: 'upcoming',
     responses: 4,
@@ -230,97 +403,41 @@ describe('nominations opened while the book is being read', () => {
     },
   };
 
-  /** Round 2, as the organizer opened it ahead of time, moved on to `cycle`'s state. */
   const seedNext = (cycle: Record<string, unknown> = {}) =>
     withoutRules(env, (db) => setDoc(doc(db, 'cycles', NEXT), cycleData({ number: 2, ...cycle })));
 
-  const statusOf = async (cycleId: string) =>
-    (await getDoc(doc(asCaio(), 'cycles', cycleId))).get('status') as string;
-
-  it('is up to the organizer, and the book goes on with its round open', async () => {
-    await seedReading(env, [ana]);
-    const input = { number: 2, nominationDeadline: null };
-    await assertFails(openCycle(asCaio(), input));
-    await assertSucceeds(openCycle(dbAs(env, admin), input));
-
-    // Both move side by side: members answer the new round and keep finishing the book.
-    const answer = { cycleId: NEXT, uid: bia.uid, answer: { kind: 'pass' as const } };
-    await assertSucceeds(answerNominationCall(dbAs(env, bia), answer));
-    await assertSucceeds(markFinished(dbAs(env, bia), CYCLE, bia.uid));
-    expect(await statusOf(CYCLE)).toBe('reading');
-  });
-
-  it('ends the book once everyone finished, leaving the open round as it is', async () => {
-    await seedReading(env, [admin, ana, bia]);
-    await seedNext({ responses: 1 });
-    // An open round is no shortcut: the book still waits for everyone.
-    await assertFails(finishReading(asCaio(), { cycleId: CYCLE, startNext: null }));
-    await assertSucceeds(markFinished(asCaio(), CYCLE, caio.uid));
-    // The round cannot be opened a second time with the end of the book.
-    await assertFails(finishAndOpenNext(asCaio(), { cycleId: CYCLE, nextNumber: 2 }));
-    await assertSucceeds(finishReading(asCaio(), { cycleId: CYCLE, startNext: null }));
-
-    expect(await statusOf(CYCLE)).toBe('finished');
-    const next = await getDoc(doc(asCaio(), 'cycles', NEXT));
-    expect([next.get('status'), next.get('responses')]).toEqual(['nominating', 1]);
-  });
-
-  it('starts the book the round chose in the same step', async () => {
-    await seedReading(env, everyoneRead);
-    await seedNext(CHOSEN);
-    await assertSucceeds(finishReading(asCaio(), { cycleId: CYCLE, startNext: NEXT }));
-    expect([await statusOf(CYCLE), await statusOf(NEXT)]).toEqual(['finished', 'reading']);
-  });
-
-  it('keeps the chosen book waiting while the one before is being read', async () => {
+  it('waits while the one before is read, and starts with it when the organizer ends it', async () => {
     await seedReading(env, [ana, bia]);
     await seedNext(CHOSEN);
     await assertFails(startReading(asCaio(), NEXT));
     await assertFails(finishReading(asCaio(), { cycleId: CYCLE, startNext: NEXT }));
-    expect([await statusOf(CYCLE), await statusOf(NEXT)]).toEqual(['reading', 'upcoming']);
-
-    // The organizer may end the book without waiting: the chosen one starts with it.
     await assertSucceeds(finishReading(dbAs(env, admin), { cycleId: CYCLE, startNext: NEXT }));
     expect([await statusOf(CYCLE), await statusOf(NEXT)]).toEqual(['finished', 'reading']);
   });
 
-  it('starts a chosen book left waiting once nothing is being read', async () => {
-    await seedReading(env, everyoneRead);
+  it('starts once nothing is being read, as it is: only the status and the time change', async () => {
+    await seedReading(env);
     await seedNext(CHOSEN);
-    await assertSucceeds(finishReading(asCaio(), { cycleId: CYCLE, startNext: null }));
-    await assertSucceeds(startReading(asCaio(), NEXT));
-    expect(await statusOf(NEXT)).toBe('reading');
-  });
-
-  it('starts it as it is: only the status and the time change', async () => {
-    await seedReading(env, everyoneRead);
-    await seedNext(CHOSEN);
-    await finishReading(asCaio(), { cycleId: CYCLE, startNext: null });
+    await finishReading(dbAs(env, admin), { cycleId: CYCLE, startNext: null });
     const next = doc(asCaio(), 'cycles', NEXT);
     const started = { status: 'reading', readingStartedAt: serverTimestamp() };
     await assertFails(updateDoc(next, { ...started, finishedReaders: 4 }));
     await assertFails(updateDoc(next, { ...started, 'winner.nominationId': N_ANA }));
     await assertFails(updateDoc(next, { status: 'reading', readingStartedAt: PAST }));
-    await assertFails(updateDoc(next, { status: 'finished', finishedAt: serverTimestamp() }));
     await assertSucceeds(updateDoc(next, started));
   });
+});
 
-  it('does not start a round that chose nothing yet', async () => {
-    await seedReading(env, everyoneRead);
-    await seedNext({ responses: 1 });
-    await assertFails(finishReading(asCaio(), { cycleId: CYCLE, startNext: NEXT }));
-    expect([await statusOf(CYCLE), await statusOf(NEXT)]).toEqual(['reading', 'nominating']);
-  });
-
-  it('keeps a round nobody nominated in open until the book before it ends', async () => {
+describe('a round nobody nominated in, opened while the book is read', () => {
+  it('stays open until the book before it ends', async () => {
     await seedReading(env);
-    // Everyone passed: nothing to vote on.
-    await seedNext({ responses: 4 });
-    await assertFails(endEmptyRound(dbAs(env, admin), NEXT));
-
+    await withoutRules(env, (db) =>
+      setDoc(doc(db, 'cycles', 'ciclo-2'), cycleData({ number: 2, responses: 4 })),
+    );
+    await assertFails(endEmptyRound(dbAs(env, admin), 'ciclo-2'));
     await withoutRules(env, (db) =>
       updateDoc(doc(db, 'cycles', CYCLE), { status: 'finished', finishedAt: Timestamp.now() }),
     );
-    await assertSucceeds(endEmptyRound(dbAs(env, admin), NEXT));
+    await assertSucceeds(endEmptyRound(dbAs(env, admin), 'ciclo-2'));
   });
 });

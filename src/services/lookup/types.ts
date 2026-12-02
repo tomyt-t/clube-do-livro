@@ -29,6 +29,8 @@ export interface Candidate {
   year: number | null;
   isbn: string | null;
   kind: ReadingKind;
+  /** The page count the catalog gives, when it gives one. */
+  pages?: number | null;
   cover: FoundCover | null;
   synopsis: FoundSynopsis | null;
   /** A Wikipedia article, whose plot section opening is offered too (fetched for the chosen work). */
@@ -83,6 +85,8 @@ export interface LookupResult {
   synopses: SynopsisChoice[];
   /** Other readings with the same title, when the choice was close. */
   others: WorkSummary[];
+  /** The page count of the reading found, from the best-ranked result that has one. */
+  pages?: number | null;
   /**
    * Nothing had the title typed: this is the typed author's book with the
    * closest title, often the same book in another translation.

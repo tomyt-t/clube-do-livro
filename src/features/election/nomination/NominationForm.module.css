@@ -94,3 +94,35 @@
     max-inline-size: 36rem;
   }
 }
+
+/* The book's page count, found or typed: the club plans its reading by it. */
+.pages {
+  display: grid;
+  gap: var(--space-1);
+  max-inline-size: 26rem;
+}
+
+.pagesLabel {
+  font-weight: 650;
+}
+
+.pagesInput {
+  inline-size: 8rem;
+  min-block-size: 2.5rem;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
+
+.pagesInput[aria-invalid] {
+  border-color: var(--no);
+}
+
+.pagesHint {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}

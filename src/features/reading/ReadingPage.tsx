@@ -1,5 +1,6 @@
 import { afterReading, findActiveElection, findCurrentReading } from '@/domain/cycle';
 import type { Cycle } from '@/domain/types';
+import { NamePrompt } from '@/features/auth/NamePrompt';
 import { useCycles } from '@/features/club/use-club';
 import { DrawGate } from '@/features/draw/DrawGate';
 import { EmptyState } from '@/ui/EmptyState';
@@ -18,6 +19,7 @@ function ReadingOverview({ cycles }: { cycles: readonly Cycle[] }) {
   const roundFirst = reading !== null && findActiveElection(cycles) !== null;
   return (
     <>
+      <NamePrompt />
       {roundFirst && <NextReadingSection cycles={cycles} lead />}
       {reading?.winner ? (
         <CurrentReading

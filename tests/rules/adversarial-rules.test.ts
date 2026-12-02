@@ -9,6 +9,7 @@ import {
   doc,
   getDoc,
   increment,
+  serverTimestamp,
   setDoc,
   Timestamp,
   updateDoc,
@@ -148,7 +149,7 @@ async function closeAndDeclare(options: NominationId[]) {
     method: decision.method,
     drawnFrom: decision.drawnFrom,
     results,
-    startReading: true,
+    replaces: null,
   });
 }
 
@@ -319,16 +320,19 @@ describe('declaring the winner as a regular member', () => {
       firsts: { [N_ANA]: 2, [N_BIA]: 1, [N_ADMIN]: 0 },
     };
     await seedTallying(env, seed);
-    // Nothing else is being read, so the book must start; "upcoming" leaves
-    // the club with no reading and no automatic step until the organizer acts.
-    const parked = declareWinner(dbAs(env, caio), {
-      cycleId: CYCLE,
-      nominationId: N_ANA,
-      book: bookFor(N_ANA),
-      method: 'votes',
-      drawnFrom: [],
+    // The book must start: "upcoming" would leave the club with no reading and
+    // no automatic step until the organizer acts.
+    const parked = updateDoc(doc(dbAs(env, caio), 'cycles', CYCLE), {
+      status: 'upcoming',
+      winner: {
+        nominationId: N_ANA,
+        book: bookFor(N_ANA),
+        method: 'votes',
+        decidedAt: serverTimestamp(),
+        drawnFrom: [],
+      },
       results: seed,
-      startReading: false,
+      readingStartedAt: null,
     });
     await assertFails(parked);
   });

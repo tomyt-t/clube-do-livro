@@ -11,11 +11,18 @@ describe('toBookData', () => {
     expect(Object.keys(data).sort()).toEqual([
       'coverSourceUrl',
       'coverUrl',
+      'pages',
       'synopsis',
       'synopsisSource',
       'synopsisUrl',
       'title',
     ]);
+  });
+
+  it('stores the page count, or null when it is not known', () => {
+    expect(toBookData(makeBook({ pages: 212 })).pages).toBe(212);
+    expect(toBookData(makeBook()).pages).toBeNull();
+    expect(() => toBookData(makeBook({ pages: 0 }))).toThrow(InvalidBookError);
   });
 
   it('URL-encodes links so they are plain ASCII', () => {

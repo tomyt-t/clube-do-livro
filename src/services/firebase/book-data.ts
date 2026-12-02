@@ -38,6 +38,7 @@ export function toBookData(book: Book): Book {
     synopsisUrl: encodeLink(clean.synopsisUrl),
     coverUrl: encodeLink(clean.coverUrl),
     coverSourceUrl: encodeLink(clean.coverSourceUrl),
+    pages: clean.pages ?? null,
   };
   const errors = validateBook(data);
   if (errors.length > 0) throw new InvalidBookError(errors);

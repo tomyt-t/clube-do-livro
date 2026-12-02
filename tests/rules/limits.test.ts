@@ -64,14 +64,15 @@ async function closedWith(base: [number, number], changes: Record<NominationId, 
 
 interface Declared {
   drawnFrom?: NominationId[];
-  startReading?: boolean;
+  /** The book being read that the winner replaces. */
+  replaces?: string | null;
 }
 
 async function declare(
   nominationId: NominationId,
   method: DecisionMethod,
   results: VoteResults,
-  { drawnFrom = [], startReading = true }: Declared = {},
+  { drawnFrom = [], replaces = null }: Declared = {},
 ) {
   await withoutRules(env, (db) =>
     setDoc(doc(db, 'cycles', CYCLE, 'nominations', nominationId), {
@@ -85,7 +86,7 @@ async function declare(
     method,
     drawnFrom,
     results,
-    startReading,
+    replaces,
   });
 }
 
@@ -125,7 +126,7 @@ describe(`a ballot of ${String(MAX_OPTIONS)} books`, () => {
 
   it('declares a draw among all of them while the round before is still being read', async () => {
     const results = await closedWith([0, 0], {});
-    // Round 1's "round before" is ciclo-0: being read, so the winner waits its turn.
+    // Round 1's "round before" is ciclo-0: being read, so the winner replaces it.
     await withoutRules(env, (db) =>
       setDoc(doc(db, 'cycles', 'ciclo-0'), { number: 0, status: 'reading' }),
     );
@@ -133,7 +134,7 @@ describe(`a ballot of ${String(MAX_OPTIONS)} books`, () => {
     const order = drawOrder(OPTIONS, OPTIONS);
     await assertFails(declare(winner, 'draw', results, { drawnFrom: order }));
     await assertSucceeds(
-      declare(winner, 'draw', results, { drawnFrom: order, startReading: false }),
+      declare(winner, 'draw', results, { drawnFrom: order, replaces: 'ciclo-0' }),
     );
   });
 

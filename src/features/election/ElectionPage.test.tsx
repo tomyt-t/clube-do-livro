@@ -67,6 +67,31 @@ function renderElection(uid = 'marina', scenario: DemoScenario = 'nominating') {
   return { ...renderAsMember(<ElectionPage />, uid, { backend }), backend };
 }
 
+/** Round 4 at `scenario`, with `change` made to the demo state first. */
+function renderChanged(
+  uid: string,
+  scenario: DemoScenario,
+  change: (state: ReturnType<typeof createDemoState>) => void,
+) {
+  const state = createDemoState(new Date(), scenario);
+  change(state);
+  const backend = createDemoBackend({ state });
+  return { ...renderAsMember(<ElectionPage />, uid, { backend }), backend };
+}
+
+/** `uid` has not marked the book being read (round 3) as finished, so round 4 is closed to them. */
+const unfinishedBy = (uid: string) => (state: ReturnType<typeof createDemoState>) => {
+  state.readers['ciclo-3'] = (state.readers['ciclo-3'] ?? []).filter((reader) => reader !== uid);
+};
+
+/** Round 4's deadline (for nominations or for the vote) in 17 hours and a half. */
+const closesIn17Hours =
+  (field: 'nominationDeadline' | 'votingDeadline') =>
+  (state: ReturnType<typeof createDemoState>) => {
+    const round = state.cycles['ciclo-4'];
+    if (round) round[field] = new Date(Date.now() + (17 * 60 + 30) * 60_000);
+  };
+
 /** The book the member sent, read back the way the app may: their own nomination only. */
 async function sentBook(backend: ReturnType<typeof createDemoBackend>, uid = 'marina') {
   const answer = await firstValue<OwnAnswer | null>((s) =>
@@ -183,6 +208,8 @@ describe('ElectionPage, nominations', () => {
       synopsisUrl: 'https://books.google.com/books?id=1',
       coverUrl: 'https://covers.openlibrary.org/b/id/2-L.jpg',
       coverSourceUrl: 'https://openlibrary.org/works/OL2W',
+      // The search found no page count and none was typed.
+      pages: null,
     });
   });
 
@@ -399,6 +426,101 @@ describe('ElectionPage, nominations', () => {
     expect(own).toHaveTextContent('Sua indicação');
     expect(others).toEqual([]);
     expect(screen.getByText(/Você vê só a sua\./)).toBeInTheDocument();
+  });
+});
+
+describe('ElectionPage, the page count of a nomination', () => {
+  it('sends the page count the search found', async () => {
+    vi.mocked(lookupBook).mockResolvedValue({ ...FOUND, pages: 864 });
+    const { user, backend } = renderElection();
+    await fillDetails(user, 'Berserk');
+
+    expect(
+      await screen.findByText(
+        'A busca achou 864 páginas. Corrija se a sua edição tiver outro número.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Páginas')).toHaveAttribute('placeholder', '864');
+    await confirmSending(user);
+
+    expect((await sentBook(backend))?.pages).toBe(864);
+  });
+
+  it('sends the page count typed over what was found', async () => {
+    vi.mocked(lookupBook).mockResolvedValue({ ...FOUND, pages: 864 });
+    const { user, backend } = renderElection();
+    await fillDetails(user, 'Berserk');
+
+    await user.type(await screen.findByLabelText('Páginas'), '412');
+    await confirmSending(user);
+
+    expect((await sentBook(backend))?.pages).toBe(412);
+  });
+
+  it('asks for the count when the search found none, and refuses one the club cannot use', async () => {
+    const { user, backend } = renderElection();
+    await fillDetails(user, 'Berserk');
+
+    expect(
+      await screen.findByText(
+        'A busca não achou o número de páginas. Se souber, informe; se não, você informa quando o livro vencer.',
+      ),
+    ).toBeInTheDocument();
+    const field = screen.getByLabelText('Páginas');
+    await user.type(field, '0');
+    await user.click(await screen.findByRole('button', { name: 'Enviar indicação' }));
+    expect(screen.getByText('Use um número de 1 a 10.000.')).toBeInTheDocument();
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(
+      screen.queryByRole('dialog', { name: 'Enviar esta indicação?' }),
+    ).not.toBeInTheDocument();
+
+    await user.clear(field);
+    await user.type(field, '300');
+    await confirmSending(user);
+    expect((await sentBook(backend))?.pages).toBe(300);
+  });
+});
+
+describe('ElectionPage, who takes part', () => {
+  it('tells members how long they have to nominate', async () => {
+    renderChanged('marina', 'nominating', closesIn17Hours('nominationDeadline'));
+    expect(await screen.findByText(/Você tem 17 horas para indicar\./)).toBeInTheDocument();
+  });
+
+  it('asks members to finish the book being read before nominating', async () => {
+    renderChanged('marina', 'nominating', unfinishedBy('marina'));
+    expect(
+      await screen.findByText('Você precisa terminar o livro para indicar'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Só quem terminou a leitura atual indica e vota nesta rodada. Quando terminar, marque “Terminei o livro” na página Lendo.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Indicar uma leitura' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Passar/ })).not.toBeInTheDocument();
+  });
+
+  it('still shows members what they answered before', async () => {
+    renderChanged('rafa', 'nominating', unfinishedBy('rafa'));
+    expect(await screen.findByText('Sua indicação foi registrada.')).toBeInTheDocument();
+    expect(screen.queryByText(/Você precisa terminar o livro/)).not.toBeInTheDocument();
+  });
+
+  it('tells members how long they have to vote', async () => {
+    renderChanged('marina', 'voting', closesIn17Hours('votingDeadline'));
+    expect(await screen.findByText('Você tem 17 horas para votar.')).toBeInTheDocument();
+  });
+
+  it('shows the ballot without letting them vote until they finish the book', async () => {
+    renderChanged('marina', 'voting', unfinishedBy('marina'));
+    expect(
+      await screen.findByText('Você precisa terminar o livro para votar.'),
+    ).toBeInTheDocument();
+    const list = await screen.findByRole('region', { name: 'Leituras na votação' });
+    expect(await within(list).findAllByRole('listitem')).toHaveLength(5);
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   });
 });
 

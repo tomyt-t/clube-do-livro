@@ -1,8 +1,17 @@
 import { isPastDeadline } from '@/domain/cycle';
 import { isSecureLink, normalizeBook, validateBook } from '@/domain/book';
 import { ballotSeat, isLetGo, isReadingNominator } from '@/domain/review';
+import { cycleIdFor } from '@/domain/flow';
+import { isPageCount, mayTakePart } from '@/domain/schedule';
 import { addBallot } from '@/domain/tally';
-import type { Cycle, CycleId, NominationAnswer, NominationId, VoteResults } from '@/domain/types';
+import type {
+  Cycle,
+  CycleId,
+  MemberId,
+  NominationAnswer,
+  NominationId,
+  VoteResults,
+} from '@/domain/types';
 import { hasRoomForNomination, ownNominationOf, validateBallot } from '@/domain/voting';
 
 import {
@@ -14,7 +23,7 @@ import {
   type Unsubscribe,
 } from '../backend';
 
-import { deny, pause, requireMember, requireSelf, type DemoContext } from './context';
+import { deny, isAdmin, pause, requireMember, requireSelf, type DemoContext } from './context';
 import { pdfActions } from './pdf';
 import type { DemoState } from './state';
 
@@ -89,10 +98,20 @@ function isOpenTo(context: DemoContext, cycle: Cycle, uid: string): boolean {
   return letGo || !isPastDeadline(cycle.nominationDeadline);
 }
 
+/** Mirrors the rules' `mayTakePart`: from the gated round on, only who finished the book before. */
+function finishedBookBefore(state: DemoState, cycle: Cycle, uid: MemberId): boolean {
+  return state.readers[cycleIdFor(cycle.number - 1)]?.includes(uid) ?? false;
+}
+
+function assertMayTakePart(context: DemoContext, cycle: Cycle, uid: MemberId) {
+  if (!mayTakePart(cycle, finishedBookBefore(context.store.current, cycle, uid))) deny();
+}
+
 function assertCanAnswer(context: DemoContext, { cycleId, uid, answer }: AnswerInput) {
   const cycle = cycleOf(context, cycleId);
   const full = answer.kind === 'nominate' && !hasRoomForNomination(cycle.nominationIds);
   if (!isOpenTo(context, cycle, uid)) deny();
+  assertMayTakePart(context, cycle, uid);
   // A reading nominated twice is welcome: the check after the call sorts it out.
   if (full) deny();
 }
@@ -118,6 +137,7 @@ function assertCanVote(context: DemoContext, input: BallotInput): VoteResults {
   const cycle = cycleOf(context, input.cycleId);
   const voted = state.receipts[input.cycleId]?.includes(input.uid) ?? false;
   if (voted || !isAcceptingVotes(cycle) || input.choices.length === 0) deny();
+  assertMayTakePart(context, cycle, input.uid);
   if (!isValidBallot(cycle, state, input)) deny();
   return state.tallies[input.cycleId] ?? deny();
 }
@@ -158,6 +178,28 @@ function cleanLink(link: string | null): string | null {
     throw new BackendError('invalid-data', 'Link inválido.');
   }
   return clean;
+}
+
+/** Mirrors the rules: its nominator adds a missing page count; the organizer sets any. */
+function mayGivePages(context: DemoContext, cycle: Cycle, uid: MemberId): boolean {
+  const open = cycle.status === 'reading' || cycle.status === 'upcoming';
+  const answer = context.store.current.answers[cycle.id]?.[uid] ?? null;
+  const missing = (cycle.winner?.book.pages ?? null) === null;
+  return open && (isAdmin(context) || (missing && isReadingNominator(answer, cycle)));
+}
+
+async function setReadingPages(
+  context: DemoContext,
+  { cycleId, pages }: Parameters<ClubPort['setReadingPages']>[0],
+) {
+  await pause(context);
+  const { uid } = requireMember(context);
+  const cycle = cycleOf(context, cycleId);
+  if (!mayGivePages(context, cycle, uid) || !isPageCount(pages)) deny();
+  context.store.update((state) => {
+    const winner = state.cycles[cycleId]?.winner;
+    if (winner) winner.book = { ...winner.book, pages };
+  });
 }
 
 /** Mirrors `editsReadingMaterials`: only the reading's nominator, only these, while it is read. */
@@ -257,6 +299,11 @@ export function createDemoClub(context: DemoContext): ClubPort {
 
     watchHasFinished: (cycleId, uid, subscriber) =>
       watch(context, (state) => state.readers[cycleId]?.includes(uid) ?? false, subscriber),
+
+    watchReaders: (cycleId, subscriber) =>
+      watch(context, (state) => [...(state.readers[cycleId] ?? [])], subscriber),
+
+    setReadingPages: (input) => setReadingPages(context, input),
 
     markFinished: async ({ cycleId, uid }) => {
       await pause(context);

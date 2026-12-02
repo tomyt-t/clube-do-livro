@@ -106,17 +106,17 @@ describe('AdminPage, the round', () => {
     expect(await screen.findByText('Rodada 4: votação aberta')).toBeInTheDocument();
   });
 
-  it('closes the vote early and counts it', async () => {
-    const { user } = renderAdmin('voting');
+  it('closes the vote early, and the book it chooses replaces the one being read', async () => {
+    const { user, backend } = renderAdmin('voting');
     await user.click(await screen.findByRole('button', { name: 'Encerrar a votação agora' }));
     await confirm(user, 'Encerrar a votação sem esperar todos?', 'Encerrar a votação agora');
     expect(await screen.findByText('Rodada 4: apurando')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Apurar agora' }));
-    // Chosen while another book is read: it waits its turn.
-    expect(await screen.findByText(/^Próxima leitura: /)).toBeInTheDocument();
-    expect(screen.getByText('Lendo: Cem Anos de Solidão')).toBeInTheDocument();
-    expect(screen.getByText(/A próxima leitura, .+, começa em seguida\./)).toBeInTheDocument();
+    expect(await screen.findByText('Rodada 5: indicações fechadas')).toBeInTheDocument();
+    expect(screen.getByText(/^Lendo: /)).not.toHaveTextContent('Cem Anos de Solidão');
+    expect((await cycleOf(backend, 'ciclo-3')).status).toBe('finished');
+    expect((await cycleOf(backend, 'ciclo-4')).status).toBe('reading');
   });
 
   it('ends the book early and opens the next round', async () => {
@@ -131,9 +131,11 @@ describe('AdminPage, nominations while a book is being read', () => {
   it('opens them on request, and the book goes on', async () => {
     const { user, backend } = renderAdmin('reading');
     expect(await screen.findByText('Rodada 4: indicações fechadas')).toBeInTheDocument();
-    expect(screen.getByText(/A próxima rodada abre quando todos terminarem\./)).toHaveTextContent(
-      '5 de 6 terminaram.',
-    );
+    expect(
+      screen.getByText(/A próxima rodada abre quando todos terminarem ou no sábado/),
+    ).toHaveTextContent('5 de 6 terminaram.');
+    // The book has no page count, so there is no date to open by.
+    expect(screen.getByText(/sem o número de páginas, não há data/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Liberar indicações' }));
     await confirm(user, 'Liberar as indicações agora?', 'Liberar indicações');
@@ -160,11 +162,14 @@ describe('AdminPage, nominations while a book is being read', () => {
     expect((await cyclesOf(backend)).map((cycle) => cycle.number)).not.toContain(5);
   });
 
-  it('starts the book already chosen when the one being read ends', async () => {
-    const { user, backend } = renderAdmin('voting');
-    await user.click(await screen.findByRole('button', { name: 'Encerrar a votação agora' }));
-    await confirm(user, 'Encerrar a votação sem esperar todos?', 'Encerrar a votação agora');
-    await user.click(await screen.findByRole('button', { name: 'Apurar agora' }));
+  it('starts a book chosen before the calendar when the one being read ends', async () => {
+    const state = createDemoState(new Date(), 'voting');
+    const chosen = state.cycles['ciclo-4'];
+    const winner = state.cycles['ciclo-2']?.winner;
+    if (!chosen || !winner) throw new Error('Sem as rodadas 2 e 4');
+    Object.assign(chosen, { status: 'upcoming', winner: { ...winner, nominationId: 'ensaio' } });
+    const backend = createDemoBackend({ state });
+    const { user } = renderAsMember(<AdminPage />, 'marina', { backend });
     expect(await screen.findByText(/^Próxima leitura: /)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Encerrar a leitura agora' }));
@@ -173,6 +178,47 @@ describe('AdminPage, nominations while a book is being read', () => {
     expect(await screen.findByText('Rodada 5: indicações fechadas')).toBeInTheDocument();
     expect((await cycleOf(backend, 'ciclo-3')).status).toBe('finished');
     expect((await cycleOf(backend, 'ciclo-4')).status).toBe('reading');
+  });
+});
+
+describe('AdminPage, the calendar of the book being read', () => {
+  it('asks for the page count, and shows the calendar it sets', async () => {
+    const { user, backend } = renderAdmin('reading');
+    const panel = await screen.findByRole('region', { name: 'Leitura' });
+    expect(
+      within(panel).getByText('Sem o número de páginas, o calendário não sai: informe abaixo.'),
+    ).toBeInTheDocument();
+    const save = within(panel).getByRole('button', { name: 'Salvar' });
+    expect(save).toBeDisabled();
+
+    await user.type(within(panel).getByLabelText('Páginas'), '98');
+    await user.click(save);
+    expect(
+      await within(panel).findByText(
+        /^98 páginas, 12 por dia, contando de .+\. Reunião .+; as indicações abrem .+, 12h\.$/,
+      ),
+    ).toBeInTheDocument();
+    expect((await cycleOf(backend, 'ciclo-3')).winner?.book.pages).toBe(98);
+    // The round now has a date to open by itself.
+    expect(screen.getByText(/As indicações abrem sozinhas .+, 12h, ou antes/)).toBeInTheDocument();
+  });
+
+  it('corrects a page count already given', async () => {
+    const state = createDemoState(new Date(), 'reading');
+    const reading = state.cycles['ciclo-3']?.winner;
+    if (!reading) throw new Error('Sem a leitura');
+    reading.book = { ...reading.book, pages: 400 };
+    const backend = createDemoBackend({ state });
+    const { user } = renderAsMember(<AdminPage />, 'marina', { backend });
+    const panel = await screen.findByRole('region', { name: 'Leitura' });
+    expect(within(panel).getByText(/^400 páginas/)).toBeInTheDocument();
+    const field = within(panel).getByLabelText('Páginas');
+    expect(field).toHaveAttribute('placeholder', '400');
+
+    await user.type(field, '420');
+    await user.click(within(panel).getByRole('button', { name: 'Salvar' }));
+    expect(await within(panel).findByText(/^420 páginas/)).toBeInTheDocument();
+    expect(field).toHaveValue(null);
   });
 });
 

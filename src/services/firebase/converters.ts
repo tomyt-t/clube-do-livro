@@ -1,6 +1,7 @@
 import { Timestamp } from 'firebase/firestore';
 
 import { SYNOPSIS_SOURCES } from '@/domain/book';
+import { isPageCount } from '@/domain/schedule';
 import { MAX_PDF_BYTES, MAX_PDF_CHUNKS, MAX_PDF_NAME, MAX_PDF_PAGES } from '@/domain/pdf';
 import {
   MAX_CONFLICT_GROUPS,
@@ -114,8 +115,10 @@ export function toBook(value: unknown): Book | null {
     synopsisSource: synopsis === null ? null : oneOf(value.synopsisSource, SYNOPSIS_SOURCES),
     synopsisUrl: textOrNull(value.synopsisUrl),
     coverUrl: textOrNull(value.coverUrl),
-    // Older nominations were saved before covers named their source.
+    // Older nominations were saved before covers named their source,
+    // and before they had a page count.
     coverSourceUrl: textOrNull(value.coverSourceUrl),
+    pages: isPageCount(value.pages) ? value.pages : null,
   };
 }
 

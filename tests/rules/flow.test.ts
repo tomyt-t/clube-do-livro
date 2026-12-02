@@ -94,7 +94,7 @@ it('runs a full cycle from nominations to the winner', async () => {
       method: decision.method,
       drawnFrom: decision.drawnFrom,
       results,
-      startReading: true,
+      replaces: null,
     }),
   );
 

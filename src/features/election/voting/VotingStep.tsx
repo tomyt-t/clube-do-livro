@@ -5,11 +5,18 @@ import type { Cycle, Nomination, NominationId } from '@/domain/types';
 import { ballotSeat } from '@/domain/review';
 import { ownNominationOf } from '@/domain/voting';
 import { useMember } from '@/features/auth/session';
-import { useHasVoted, useNominations, useOwnAnswer } from '@/features/club/use-club';
+import {
+  useHasVoted,
+  useMayTakePart,
+  useNominations,
+  useOwnAnswer,
+} from '@/features/club/use-club';
 import { describeError } from '@/ui/describe-error';
+import { timeToAct } from '@/ui/format';
 import { Notice } from '@/ui/Notice';
 import { PageSide } from '@/ui/Page';
 import { Loading } from '@/ui/Spinner';
+import { useNow } from '@/ui/use-now';
 
 import { NominationList } from '../nomination/NominationList';
 
@@ -56,17 +63,50 @@ function Waiting({ title, children }: { title: string; children: string }) {
   );
 }
 
+/** The ballot, with how long the vote stays open. */
+function OpenBallot({ cycle, data, uid }: { cycle: Cycle; data: VotingData; uid: string }) {
+  const now = useNow();
+  const left = timeToAct(cycle.votingDeadline, 'votar', now);
+  return (
+    <>
+      {left && <p className={styles.timeLeft}>{left}</p>}
+      <Ballot cycle={cycle} options={data.options} own={data.own} merged={data.merged} uid={uid} />
+    </>
+  );
+}
+
+/** The vote is open, but only to who finished the book before the round. */
+function LockedBallot({ data }: { data: VotingData }) {
+  return (
+    <div className={styles.done}>
+      <PageSide>
+        <Waiting title="Você precisa terminar o livro para votar.">
+          Só quem terminou a leitura atual vota nesta rodada. Quando terminar, marque “Terminei o
+          livro” na página Lendo.
+        </Waiting>
+      </PageSide>
+      <NominationList nominations={data.options} own={data.own} title="Leituras na votação" />
+    </div>
+  );
+}
+
 export function VotingStep({ cycle }: { cycle: Cycle }) {
   const { user } = useMember();
   const data = useVotingData(cycle, user.uid);
+  const mayTakePart = useMayTakePart(cycle, user.uid);
+  const now = useNow();
 
   if (data.status === 'error') return <Notice tone="error">{describeError(data.error)}</Notice>;
-  if (data.status === 'loading') return <Loading />;
+  if (data.status === 'loading' || mayTakePart === null) return <Loading />;
 
-  const { voted, options, own, merged } = data.value;
-  const open = cycle.status === 'voting' && !isPastDeadline(cycle.votingDeadline);
+  const { voted, options, own } = data.value;
+  const open = cycle.status === 'voting' && !isPastDeadline(cycle.votingDeadline, now);
   if (open && !voted) {
-    return <Ballot cycle={cycle} options={options} own={own} merged={merged} uid={user.uid} />;
+    return mayTakePart ? (
+      <OpenBallot cycle={cycle} data={data.value} uid={user.uid} />
+    ) : (
+      <LockedBallot data={data.value} />
+    );
   }
   return (
     <div className={styles.done}>

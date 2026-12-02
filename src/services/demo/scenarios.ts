@@ -131,7 +131,11 @@ export function seedCurrentCycle(state: DemoState, now: Date, scenario: DemoScen
   else if (scenario === 'reviewing') seedReviewing(state, now);
   else if (scenario === 'reading') seedReading(state);
   else seedNominating(state, now);
-  if (scenario !== 'reading') state.readers[READING] = ['teo', 'lia'];
+  if (scenario === 'reading') return;
+  // The round is open while the book is still read: everyone finished it,
+  // so everyone nominates and votes (from round 3 on, only readers do).
+  const everyone = ['marina', 'rafa', 'julia', 'teo', 'bruno', 'lia'];
+  state.readers[READING] = everyone;
   const reading = state.cycles[READING];
-  if (reading && scenario !== 'reading') reading.finishedReaders = 2;
+  if (reading) reading.finishedReaders = everyone.length;
 }

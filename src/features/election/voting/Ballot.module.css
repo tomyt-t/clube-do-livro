@@ -233,3 +233,10 @@
     max-inline-size: none;
   }
 }
+
+/* How long the vote stays open, above the ballot. */
+.timeLeft {
+  margin-block-end: var(--space-3);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}

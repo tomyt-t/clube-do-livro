@@ -111,6 +111,7 @@ export function BallotCard(props: BallotCardProps) {
           <Badge state={state} />
           <h3 className={styles.title}>{title}</h3>
           {author && <p className={styles.author}>{author}</p>}
+          <p className={styles.author}>Páginas: {nomination.book.pages ?? '--'}</p>
         </div>
       </div>
       <Synopsis nomination={nomination} />

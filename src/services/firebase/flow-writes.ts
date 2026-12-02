@@ -2,6 +2,7 @@ import {
   arrayUnion,
   getDoc,
   serverTimestamp,
+  setDoc,
   updateDoc,
   writeBatch,
   type Firestore,
@@ -94,17 +95,24 @@ interface DeclareWinnerInput {
   drawnFrom: readonly NominationId[];
   /** Must be the tally exactly as stored. */
   results: VoteResults;
-  startReading: boolean;
+  /** The book being read, which ends as the winner starts. */
+  replaces: CycleId | null;
 }
 
+/** The winner starts right away; the book it replaces ends in the same batch. */
 export async function declareWinner(db: Firestore, input: DeclareWinnerInput) {
-  const { cycleId, nominationId, book, method, drawnFrom, results, startReading } = input;
-  await updateDoc(refs.cycle(db, cycleId), {
-    status: startReading ? 'reading' : 'upcoming',
+  const { cycleId, nominationId, book, method, drawnFrom, results, replaces } = input;
+  const batch = writeBatch(db);
+  batch.update(refs.cycle(db, cycleId), {
+    status: 'reading',
     winner: { nominationId, book, method, decidedAt: serverTimestamp(), drawnFrom: [...drawnFrom] },
     results,
-    readingStartedAt: startReading ? serverTimestamp() : null,
+    readingStartedAt: serverTimestamp(),
   });
+  if (replaces !== null) {
+    batch.update(refs.cycle(db, replaces), { status: 'finished', finishedAt: serverTimestamp() });
+  }
+  await batch.commit();
 }
 
 /**
@@ -118,15 +126,28 @@ export async function declareStoredWinner(db: Firestore, input: DeclareWinnerInp
   await declareWinner(db, { ...input, book: stored ?? input.book });
 }
 
-/** Ends the book and opens the next round in one batch, so it happens once. */
+/** The round after the book being read, which goes on. Its id is its number: it opens once. */
+export async function openRound(
+  db: Firestore,
+  { number, nominationDeadline }: { number: number; nominationDeadline: Date },
+): Promise<CycleId> {
+  const id = cycleIdFor(number);
+  await setDoc(refs.cycle(db, id), newCycleData(number, nominationDeadline));
+  return id;
+}
+
+/** The organizer ends the book and opens the next round in one batch, so it happens once. */
 export async function finishAndOpenNext(
   db: Firestore,
-  { cycleId, nextNumber }: { cycleId: CycleId; nextNumber: number },
+  input: { cycleId: CycleId; nextNumber: number; nominationDeadline: Date | null },
 ): Promise<CycleId> {
-  const nextId = cycleIdFor(nextNumber);
+  const nextId = cycleIdFor(input.nextNumber);
   const batch = writeBatch(db);
-  batch.update(refs.cycle(db, cycleId), { status: 'finished', finishedAt: serverTimestamp() });
-  batch.set(refs.cycle(db, nextId), newCycleData(nextNumber, null));
+  batch.update(refs.cycle(db, input.cycleId), {
+    status: 'finished',
+    finishedAt: serverTimestamp(),
+  });
+  batch.set(refs.cycle(db, nextId), newCycleData(input.nextNumber, input.nominationDeadline));
   await batch.commit();
   return nextId;
 }

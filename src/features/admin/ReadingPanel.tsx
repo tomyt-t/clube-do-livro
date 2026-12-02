@@ -7,6 +7,7 @@ import { finishCurrentReading } from '@/services/election';
 import { FINISHED, peopleOutOf } from '@/ui/format';
 
 import { ActionLine, type LineView } from './ActionLine';
+import { ReadingCalendar } from './ReadingCalendar';
 import styles from './AdminPage.module.css';
 import { readingOf, titleOf } from './round';
 
@@ -21,7 +22,7 @@ function whatFollows(after: AfterReading): Follows {
   switch (after.kind) {
     case 'opens-round':
       return {
-        whenDone: 'A próxima rodada abre quando todos terminarem.',
+        whenDone: 'A próxima rodada abre quando todos terminarem ou no sábado antes da reunião.',
         rightAway: `As indicações da rodada ${String(after.number)} abrem em seguida.`,
       };
     case 'starts-reading': {
@@ -34,7 +35,7 @@ function whatFollows(after: AfterReading): Follows {
     case 'round-goes-on': {
       const round = `a rodada ${String(after.cycle.number)} segue em andamento`;
       return {
-        whenDone: `A leitura se encerra quando todos terminarem; ${round}.`,
+        whenDone: `A leitura se encerra quando o livro da rodada ${String(after.cycle.number)} sair.`,
         rightAway: `A leitura se encerra e ${round}.`,
       };
     }
@@ -75,6 +76,7 @@ export function ReadingPanel() {
         Leitura
       </h2>
       <ActionLine view={view} />
+      <ReadingCalendar cycle={reading.cycle} />
     </section>
   );
 }

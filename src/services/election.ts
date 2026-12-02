@@ -1,10 +1,10 @@
 import {
   afterReading,
+  bookReplacedBy,
   canOpenNominations,
   findActiveElection,
   findCurrentReading,
   nextCycleNumber,
-  statusAfterDecision,
 } from '@/domain/cycle';
 import type { FlowStep } from '@/domain/flow';
 import {
@@ -14,6 +14,7 @@ import {
   type ConflictGroup,
   type DuplicateFindings,
 } from '@/domain/review';
+import { nominationDeadlineFor, planOf, votingDeadlineFor } from '@/domain/schedule';
 import { decide, type Decision } from '@/domain/tally';
 import type { Cycle, CycleId, Nomination } from '@/domain/types';
 
@@ -59,30 +60,51 @@ export interface FlowContext {
   checker: DuplicateChecker;
 }
 
-/** Opens the vote with every nomination left after merges, merged ones ahead by their nominators. */
+/**
+ * Opens the vote with every nomination left after merges, merged ones ahead
+ * by their nominators. It closes at the latest a day after nominations were
+ * due to (a round from before the calendar has no deadline).
+ */
 export async function openVoting(flow: FlowPort, cycle: Cycle) {
   const options = ballotOptions(cycle.nominationIds, cycle.merged);
   if (options.length === 0) throw new ElectionError('no-nominations');
+  const due = cycle.nominationDeadline;
   await flow.startVoting({
     cycleId: cycle.id,
     options,
     opening: openingResults(options, cycle.merged),
-    votingDeadline: null,
+    votingDeadline: due ? votingDeadlineFor(due) : null,
   });
 }
 
+/** When a round opened now after the book being read (if any) closes its nominations. */
+export function deadlineForNextRound(cycles: readonly Cycle[], now: Date = new Date()): Date {
+  const reading = findCurrentReading(cycles);
+  return nominationDeadlineFor(reading ? planOf(reading) : null, now);
+}
+
 /**
- * The organizer opens the first round. Later rounds open by themselves when
- * a book ends, or the organizer opens the next one while it is still read.
+ * The organizer opens a round by hand: the first one, or the next one
+ * before it opens by itself. Its nominations close on the club's calendar.
  */
 export async function openNominations(
   admin: AdminPort,
   cycles: readonly Cycle[],
-  nominationDeadline: Date | null,
 ): Promise<CycleId> {
   if (findActiveElection(cycles)) throw new ElectionError('election-in-progress');
   if (!canOpenNominations(cycles)) throw new ElectionError('already-ahead');
-  return admin.openCycle({ number: nextCycleNumber(cycles), nominationDeadline });
+  return admin.openCycle({
+    number: nextCycleNumber(cycles),
+    nominationDeadline: deadlineForNextRound(cycles),
+  });
+}
+
+/** The round after the book being read opens by itself (see `isRoundDue`). */
+export async function openRoundAfter(flow: FlowPort, reading: Cycle, cycles: readonly Cycle[]) {
+  await flow.openRound({
+    number: reading.number + 1,
+    nominationDeadline: deadlineForNextRound(cycles),
+  });
 }
 
 /**
@@ -108,7 +130,7 @@ export async function declareResult(
     method: decision.method,
     drawnFrom: decision.drawnFrom,
     results,
-    startReading: statusAfterDecision(context.cycles, cycle) === 'reading',
+    replaces: bookReplacedBy(context.cycles, cycle)?.id ?? null,
   });
   return decision;
 }
@@ -133,14 +155,18 @@ async function checkNominations(
 }
 
 /**
- * Ends a book. The next round opens with it, unless one was opened while it
- * was still read: then only the book ends, and the reading that round
- * already chose starts in the same step.
+ * Ends a book by hand. The next round opens with it, unless it is already
+ * running; a book chosen before the calendar, left waiting, starts in the
+ * same step.
  */
 async function endReading(flow: FlowPort, reading: Cycle, cycles: readonly Cycle[]) {
   const after = afterReading(cycles, reading);
   if (after.kind === 'opens-round') {
-    await flow.finishAndOpenNext({ cycleId: reading.id, nextNumber: after.number });
+    await flow.finishAndOpenNext({
+      cycleId: reading.id,
+      nextNumber: after.number,
+      nominationDeadline: deadlineForNextRound(cycles),
+    });
     return;
   }
   await flow.finishReading({
@@ -174,8 +200,8 @@ export async function takeFlowStep(
     case 'declare':
       await declareResult(flow, cycle, context);
       return;
-    case 'finish-reading':
-      await endReading(flow, cycle, context.cycles);
+    case 'open-round':
+      await openRoundAfter(flow, cycle, context.cycles);
       return;
     case 'start-reading':
       await flow.startReading(cycle.id);
@@ -219,8 +245,8 @@ export async function advance(backend: Backend, step: FlowStep, cycles: readonly
 }
 
 /**
- * The organizer's manual way to end a book, without waiting for everyone:
- * what follows is the same as when it ends by itself.
+ * The organizer's manual way to end a book before the next one replaces it
+ * (that is how a book ends by itself).
  */
 export async function finishCurrentReading(flow: FlowPort, cycles: readonly Cycle[]) {
   const reading = findCurrentReading(cycles);

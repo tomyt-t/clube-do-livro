@@ -12,6 +12,7 @@ import {
 import type { Cycle, CycleId, NominationId } from '@/domain/types';
 import { ownNominationOf } from '@/domain/voting';
 
+import { isPastDeadline } from '@/domain/cycle';
 import { everyone } from '@/domain/flow';
 
 import type { AdminPort, FlowPort } from '../backend';
@@ -145,7 +146,9 @@ export function reviewSteps(context: DemoContext, members: () => number): Review
         deny();
       }
       requireMember(context);
-      if (!everyone(cycle.responses, members())) deny();
+      const closed =
+        everyone(cycle.responses, members()) || isPastDeadline(cycle.nominationDeadline);
+      if (!closed) deny();
       store.update((state) => {
         nominatingCycle(state, cycleId).review = { conflicts: null };
       });

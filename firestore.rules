@@ -23,10 +23,13 @@ rules_version = '2';
 //   choices, then a draw among the books still tied). A draw is a
 //   pseudo-random number started from the time voting closed, so these rules
 //   recompute it.
-// * The cycle moves on by itself: any member may take the next step once
-//   everyone (settings/club.members) has answered, voted or finished the
-//   book. The organizer may take a step at any time, and may open the next
-//   round while a book is still being read: its winner then waits its turn.
+// * The cycle moves on by itself, on the club's calendar (12 pages a day,
+//   meeting on the Sunday after; see "the calendar" below): any member may
+//   take the next step once everyone (settings/club.members) has done their
+//   part, or once its deadline passed. The next round opens while the book
+//   is still read; the chosen book replaces it in the same batch. The
+//   organizer may take a step at any time. From round 3 on, only who
+//   finished the book before a round nominates or votes in it.
 // * Everything not explicitly allowed is denied.
 //
 // Limits shared with src/domain: book fields (book.ts), two choices per
@@ -98,6 +101,13 @@ service cloud.firestore {
       return /databases/$(database)/documents/cycles/$(c)/readers/$(request.auth.uid);
     }
 
+    // From round 3 on, only who marked the book before the round as finished
+    // nominates or votes in it (src/domain/schedule.ts, FIRST_GATED_ROUND).
+    function mayTakePart(c) {
+      let number = get(cyclePath(c)).data.number;
+      return number < 3 || exists(readerPath(cycleIdFor(number - 1)));
+    }
+
     function settingsPath() {
       return /databases/$(database)/documents/settings/club;
     }
@@ -159,15 +169,64 @@ service cloud.firestore {
     }
 
     // Checked when a reading is nominated; a winner is copied from its
-    // nomination as it was, so older nominations stay valid.
+    // nomination as it was, so older nominations stay valid. The page count
+    // is optional, and older nominations have no such key at all.
     function isBook(book) {
       return book is map
-        && hasExactly(book, ['title', 'synopsis', 'synopsisSource', 'synopsisUrl', 'coverUrl',
+        && book.keys().hasAll(['title', 'synopsis', 'synopsisSource', 'synopsisUrl', 'coverUrl',
           'coverSourceUrl'])
+        && book.keys().hasOnly(['title', 'synopsis', 'synopsisSource', 'synopsisUrl', 'coverUrl',
+          'coverSourceUrl', 'pages'])
         && isText(book.title, 1, 200)
         && isSynopsis(book)
         && (book.synopsisUrl == null || isLink(book.synopsisUrl))
-        && isCover(book);
+        && isCover(book)
+        && (book.get('pages', null) == null || isPageCount(book.pages));
+    }
+
+    function isPageCount(value) {
+      return value is int && value >= 1 && value <= 10000;
+    }
+
+    // ------------------------------------------------------- the calendar
+    // Same sums as src/domain/schedule.ts. Days are counted in Brasília time
+    // (UTC−3, no daylight saving). A book is read at 12 pages a day from the
+    // Monday at noon on or after it started; the meeting is the first Sunday
+    // on or after its last pages are due. The next round opens at noon on
+    // the Saturday before, its nominations close at noon on the Sunday of
+    // the meeting and its vote a day later.
+
+    function clubDay(t) {
+      return math.floor((t.toMillis() - 10800000) / 86400000);
+    }
+
+    // 0 for Monday up to 6 for Sunday (1 Jan 1970 was a Thursday).
+    function weekday(day) {
+      return (day + 3) % 7;
+    }
+
+    // Noon in Brasília is 15:00 UTC.
+    function noonOf(day) {
+      return timestamp.value(day * 86400000 + 54000000);
+    }
+
+    function hasPlan(reading) {
+      return reading.readingStartedAt is timestamp && reading.winner is map
+        && isPageCount(reading.winner.book.get('pages', null));
+    }
+
+    function meetingDay(reading) {
+      let start = clubDay(reading.readingStartedAt);
+      let anchor = start + (7 - weekday(start)) % 7;
+      let due = anchor + math.floor((reading.winner.book.pages + 11) / 12);
+      return due + (6 - weekday(due));
+    }
+
+    // A deadline set "a day from now" by a device: its clock may be a little off.
+    function isAboutADayAway(deadline) {
+      return deadline is timestamp
+        && deadline > request.time + duration.value(23, 'h')
+        && deadline < request.time + duration.value(25, 'h');
     }
 
     function isBeforeDeadline(deadline) {
@@ -299,11 +358,12 @@ service cloud.firestore {
       }
 
       // ---------------------------------------------------------- readers
-      // "Acabei de ler!": the mark says *that* a member finished; the cycle
-      // only counts how many.
+      // "Terminei o livro": the mark says *that* a member finished, and the
+      // club sees who did (it decides who nominates and votes next). The
+      // cycle counts how many.
 
       match /readers/{uid} {
-        allow get: if isMember() && isSelf(uid);
+        allow read: if isMember();
         allow create: if isMember() && isSelf(uid) && isNewReaderMark(cycleId);
       }
 
@@ -375,6 +435,7 @@ service cloud.firestore {
     function isNewAnswer(c) {
       let answer = request.resource.data;
       return acceptsNominations(c)
+        && mayTakePart(c)
         && hasExactly(answer, ['nominationId'])
         && isAnsweringNow(c)
         && getAfter(cyclePath(c)).data.responses == get(cyclePath(c)).data.responses + 1
@@ -427,6 +488,7 @@ service cloud.firestore {
 
     function isNewReceipt(c) {
       return request.resource.data.keys().size() == 0
+        && mayTakePart(c)
         && getAfter(cyclePath(c)).data.ballots == get(cyclePath(c)).data.ballots + 1;
     }
 
@@ -534,14 +596,23 @@ service cloud.firestore {
       return value == null || isLink(value);
     }
 
+    // Its nominator gives the page count the search did not find; once there,
+    // only the organizer changes it (editsPages), as it sets the calendar.
+    function addsMissingPages(before, after) {
+      return after.get('pages', null) == before.get('pages', null)
+        || (before.get('pages', null) == null && isPageCount(after.get('pages', null)));
+    }
+
     function editsReadingMaterials(c, before, after) {
       let own = ownNomination(c);
       return before.status in ['reading', 'upcoming']
         && changesOnly(['winner'])
         && after.winner.diff(before.winner).affectedKeys()
           .hasOnly(['book', 'display', 'pdfUrl', 'pdf', 'pdfAttachedAt'])
-        && after.winner.book.diff(before.winner.book).affectedKeys().hasOnly(['synopsisUrl'])
+        && after.winner.book.diff(before.winner.book).affectedKeys()
+          .hasOnly(['synopsisUrl', 'pages'])
         && isOptionalLink(after.winner.book.synopsisUrl)
+        && addsMissingPages(before.winner.book, after.winner.book)
         && after.winner.get('display', 'text') in ['text', 'link']
         && isOptionalLink(after.winner.get('pdfUrl', null))
         && before.merged.get(own, own) == before.winner.nominationId
@@ -647,23 +718,36 @@ service cloud.firestore {
       return (before.status == 'nominating'
           && (startsReview(before, after)
             || recordsReview(before, after)
-            // Deadlines are the organizer's: the automatic open sets none.
             || (isClearReview(before) && startsVoting(c, before, after)
-              && after.votingDeadline == null)))
+              && votesForADay(before, after))))
         || (before.status == 'voting'
-          && (before.options.size() == 1 || everyone(before.ballots))
+          && (before.options.size() == 1 || everyone(before.ballots)
+            || isPast(before.votingDeadline))
           && closesVoting(before, after))
         || (before.status == 'tallying' && declaresWinner(c, before, after))
-        || (before.status == 'reading' && finishesForEveryone(before, after))
+        || (before.status == 'reading' && endsForNextBook(before, after))
         || (before.status == 'upcoming' && startsInTurn(before, after));
     }
 
-    // Ending the book leaves the next round open: opened in the same batch
-    // (isNextRound), unless the organizer opened it while the book was read.
-    function finishesForEveryone(before, after) {
+    function isPast(deadline) {
+      return deadline != null && request.time > deadline;
+    }
+
+    // The vote closes at the latest a day after nominations were due to; a
+    // round with no deadline (opened before the calendar) sets none.
+    function votesForADay(before, after) {
+      return (before.nominationDeadline == null && after.votingDeadline == null)
+        || (before.nominationDeadline != null
+          && after.votingDeadline == before.nominationDeadline + duration.value(24, 'h'));
+    }
+
+    // The book being read ends when the next one is chosen, in the same batch
+    // (declaresWinner): the club is never left between books.
+    function endsForNextBook(before, after) {
+      let next = cyclePath(cycleIdFor(before.number + 1));
       return finishesReading(before, after)
-        && everyone(before.finishedReaders)
-        && existsAfter(cyclePath(cycleIdFor(before.number + 1)));
+        && get(next).data.status == 'tallying'
+        && getAfter(next).data.status == 'reading';
     }
 
     // A chosen reading starts once the round before it is over: in the batch
@@ -675,13 +759,25 @@ service cloud.firestore {
           && getAfter(previous).data.status in ['reading', 'upcoming']);
     }
 
-    // The next round, created together with ending the book before it.
+    // The next round opens by itself while its book is still read: once
+    // everyone finished it, or at noon on the Saturday before the meeting.
+    // Its nominations close at noon on the Sunday of the meeting, or a day
+    // after it opens when the book has no page count (or that Sunday passed).
     function isNextRound(id, cycle) {
-      let previous = cyclePath(cycleIdFor(cycle.number - 1));
+      let reading = get(cyclePath(cycleIdFor(cycle.number - 1))).data;
+      let planned = hasPlan(reading);
       return isNewCycle(id, cycle)
-        && cycle.nominationDeadline == null
-        && get(previous).data.status == 'reading'
-        && getAfter(previous).data.status == 'finished';
+        && reading.status == 'reading'
+        && (everyone(reading.finishedReaders)
+          || (planned && request.time >= noonOf(meetingDay(reading) - 1)))
+        && closesNominationsInTime(cycle.nominationDeadline, reading, planned);
+    }
+
+    function closesNominationsInTime(deadline, reading, planned) {
+      return (planned && noonOf(meetingDay(reading)) > request.time
+          && deadline == noonOf(meetingDay(reading)))
+        || ((!planned || noonOf(meetingDay(reading)) <= request.time)
+          && isAboutADayAway(deadline));
     }
 
     // ------------------------------------------------------------- admin: cycles
@@ -777,12 +873,13 @@ service cloud.firestore {
     // nominated twice. Stored as { ids, groups }: every flagged id (null
     // while the check runs) and the groups, with why, for the organizer.
 
-    // Only once everyone answered, and nobody let go is still choosing again:
-    // it reveals the list (even to the organizer) and closes nominations.
+    // Only once everyone answered (or the deadline passed), and nobody let go
+    // is still choosing again: it reveals the list (even to the organizer)
+    // and closes nominations.
     function startsReview(before, after) {
       return before.status == 'nominating' && before.review == null
         && before.nominationIds.size() > 0 && before.letGo.size() == 0
-        && everyone(before.responses)
+        && (everyone(before.responses) || isPast(before.nominationDeadline))
         && changesOnly(['review'])
         && after.review == { 'ids': null, 'groups': [] };
     }
@@ -1001,12 +1098,20 @@ service cloud.firestore {
         || (m == 'draw' && isFairDraw(o, r, w, d, closedAt));
     }
 
-    // Whether the round before is still being read (or waiting to be): the
-    // winner then waits as the upcoming reading (src/domain/cycle.ts decides
-    // the same way). It starts when that book ends (startsInTurn).
+    // Whether the round before is still being read (or, from before the
+    // calendar, waiting to be): src/domain/cycle.ts asks the same.
     function waitsForPrevious(before) {
       let previous = cyclePath(cycleIdFor(before.number - 1));
       return exists(previous) && get(previous).data.status in ['reading', 'upcoming'];
+    }
+
+    // The chosen book starts right away; the one being read ends in the same
+    // batch (endsForNextBook).
+    function replacesBookBefore(before) {
+      let previous = cyclePath(cycleIdFor(before.number - 1));
+      return !waitsForPrevious(before)
+        || (get(previous).data.status == 'reading'
+          && getAfter(previous).data.status == 'finished');
     }
 
     // Results must be the tally itself; the winner must follow the rule.
@@ -1014,10 +1119,8 @@ service cloud.firestore {
       let winner = after.winner;
       return before.status == 'tallying'
         && changesOnly(['status', 'winner', 'results', 'readingStartedAt'])
-        && ((after.status == 'reading' && after.readingStartedAt == request.time
-            && !waitsForPrevious(before))
-          || (after.status == 'upcoming' && after.readingStartedAt == null
-            && waitsForPrevious(before)))
+        && after.status == 'reading' && after.readingStartedAt == request.time
+        && replacesBookBefore(before)
         && after.results == get(tallyPath(c)).data
         && winner is map
         && hasExactly(winner, ['nominationId', 'book', 'method', 'decidedAt', 'drawnFrom'])
@@ -1056,10 +1159,21 @@ service cloud.firestore {
         && after.finishedAt == request.time;
     }
 
+    // The organizer may set or correct the page count of the book being read
+    // (or waiting its turn), which moves the calendar.
+    function editsPages(before, after) {
+      return before.status in ['reading', 'upcoming']
+        && changesOnly(['winner'])
+        && after.winner.diff(before.winner).affectedKeys().hasOnly(['book'])
+        && after.winner.book.diff(before.winner.book).affectedKeys().hasOnly(['pages'])
+        && isPageCount(after.winner.book.get('pages', null));
+    }
+
     // The organizer may also edit deadlines, open or close the vote early and
     // move the chosen reading along. Declaring the winner is a flow step.
     function isValidTransition(c, before, after) {
       return editsDeadline(before, after)
+        || editsPages(before, after)
         || startsReview(before, after)
         || editsReview(before, after)
         || reopensNominations(c, before, after)

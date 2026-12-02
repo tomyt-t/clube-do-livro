@@ -24,9 +24,7 @@ import {
   closeVoting,
   declareStoredWinner,
   declareWinner,
-  finishReading,
   readResults,
-  startReading,
   startVoting,
 } from '@/services/firebase/flow-writes';
 
@@ -94,12 +92,13 @@ interface Declaration {
   method: DecisionMethod;
   results: VoteResults;
   drawnFrom?: NominationId[];
-  startReading?: boolean;
+  /** The book being read that the winner replaces. */
+  replaces?: string | null;
   persona?: Persona;
 }
 
 function declare(declaration: Declaration) {
-  const { nominationId, method, results, drawnFrom = [], startReading = true } = declaration;
+  const { nominationId, method, results, drawnFrom = [], replaces = null } = declaration;
   return declareWinner(dbAs(env, declaration.persona ?? admin), {
     cycleId: CYCLE,
     nominationId,
@@ -107,7 +106,7 @@ function declare(declaration: Declaration) {
     method,
     drawnFrom,
     results,
-    startReading,
+    replaces,
   });
 }
 
@@ -263,7 +262,7 @@ describe('declaring a clear winner', () => {
       method: 'votes',
       drawnFrom: [],
       results,
-      startReading: true,
+      replaces: null,
     } as const;
 
     await assertFails(declareWinner(dbAs(env, admin), input));
@@ -290,7 +289,7 @@ describe('declaring a clear winner', () => {
       method: 'votes',
       drawnFrom: [],
       results,
-      startReading: true,
+      replaces: null,
     });
     await assertFails(forged);
   });
@@ -309,23 +308,18 @@ describe('declaring a clear winner', () => {
     await assertFails(declare({ nominationId: N_BIA, method: 'votes', results }));
   });
 
-  it('queues the book while the round before is read, then moves it through reading', async () => {
-    // Nothing is being read: the winner cannot wait.
-    await assertFails(
-      declare({ nominationId: N_ANA, method: 'votes', results, startReading: false }),
-    );
+  it('replaces the book being read, which ends in the same step', async () => {
     await withoutRules(env, (db) =>
       setDoc(doc(db, 'cycles', 'ciclo-0'), { number: 0, status: 'reading' }),
     );
-    // The round before is being read: the winner cannot start too.
-    await assertFails(declare({ nominationId: N_ANA, method: 'votes', results }));
+    // The book before is still read: the winner never starts beside it.
+    await assertFails(declare({ nominationId: N_ANA, method: 'votes', results, persona: bia }));
     await assertSucceeds(
-      declare({ nominationId: N_ANA, method: 'votes', results, startReading: false }),
+      declare({ nominationId: N_ANA, method: 'votes', results, replaces: 'ciclo-0', persona: bia }),
     );
-    const db = dbAs(env, admin);
-    await assertFails(finishReading(db, { cycleId: CYCLE, startNext: null }));
-    await assertSucceeds(startReading(db, CYCLE));
-    await assertSucceeds(finishReading(db, { cycleId: CYCLE, startNext: null }));
+    const before = await getDoc(doc(dbAs(env, admin), 'cycles', 'ciclo-0'));
+    const winner = await getDoc(doc(dbAs(env, admin), 'cycles', CYCLE));
+    expect([before.get('status'), winner.get('status')]).toEqual(['finished', 'reading']);
   });
 
   it('takes the same checks from any member', async () => {

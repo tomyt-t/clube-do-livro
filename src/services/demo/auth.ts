@@ -54,6 +54,11 @@ export function createDemoAuth(context: DemoContext, defaultPersona: string): De
       return entry ? { status: 'member', isAdmin: entry.admin } : { status: 'denied' };
     },
 
+    // The demo's personas already have names.
+    setDisplayName: async () => {
+      await pause(context);
+    },
+
     signInAs,
   };
 }

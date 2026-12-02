@@ -1,3 +1,4 @@
+import { isPageCount } from './schedule';
 import { titleKey } from './title-key';
 import type { Book, SynopsisSource } from './types';
 
@@ -24,7 +25,8 @@ export type BookError =
   | 'synopsis-link-invalid'
   | 'cover-invalid'
   | 'cover-source-missing'
-  | 'cover-source-invalid';
+  | 'cover-source-invalid'
+  | 'pages-invalid';
 
 export const SYNOPSIS_SOURCES: readonly SynopsisSource[] = [
   'publisher',
@@ -60,6 +62,7 @@ export function normalizeBook(book: Book): Book {
     synopsisUrl: nullIfBlank(book.synopsisUrl),
     coverUrl,
     coverSourceUrl: coverUrl === null ? null : nullIfBlank(book.coverSourceUrl),
+    pages: book.pages ?? null,
   };
 }
 
@@ -113,6 +116,8 @@ export function validateBook(book: Book): BookError[] {
   // A title with no letter or digit has no key to tell it apart from others.
   if (titleKey(book.title) === '') errors.push('title-missing');
   if (book.title.length > BOOK_LIMITS.title) errors.push('title-too-long');
+  const pages = book.pages ?? null;
+  if (pages !== null && !isPageCount(pages)) errors.push('pages-invalid');
   return [...errors, ...synopsisErrors(book), ...linkErrors(book)];
 }
 
