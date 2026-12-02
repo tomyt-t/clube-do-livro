@@ -14,3 +14,6 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+/** This build's tag (vite.config.ts): open pages compare it with the published one. */
+declare const __BUILD_ID__: string;

@@ -9,6 +9,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './app/App';
 import { Framed, Splash, StartupError } from './app/StartupScreens';
 import { readConfig } from './config/env';
+import { startUpdateCheck } from './app/update-check';
 import { loadBackend } from './services';
 
 const container = document.getElementById('root');
@@ -36,6 +37,7 @@ function isFramed(): boolean {
 
 async function start() {
   upgradeHashRoute();
+  startUpdateCheck();
   if (isFramed()) {
     root.render(<Framed />);
     return;

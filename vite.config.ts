@@ -7,12 +7,16 @@ import { defineConfig } from 'vite';
 import { contentSecurityPolicy } from './vite-plugins/csp';
 import { spaFallback } from './vite-plugins/spa-fallback';
 
+/** This build's tag: the commit on GitHub Actions, the time anywhere else (see src/app/update-check.ts). */
+const BUILD_ID = process.env.GITHUB_SHA?.slice(0, 12) ?? String(Date.now());
+
 // Pages have real addresses (`/votacao`), so the build must know the path the
 // site lives under: `/<repo>/` on GitHub Pages, set by the deploy workflow.
 // Anywhere else (the dev server, a custom domain) it is the root.
 export default defineConfig({
   base: process.env.BASE_PATH ?? '/',
-  plugins: [react(), contentSecurityPolicy(), spaFallback()],
+  plugins: [react(), contentSecurityPolicy(), spaFallback(BUILD_ID)],
+  define: { __BUILD_ID__: JSON.stringify(BUILD_ID) },
   server: {
     // The emulators' saves: watching them only reloads the page and, on
     // Windows, holds the files so the save cannot finish.
