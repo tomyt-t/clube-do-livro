@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { PDF_EDIT_WINDOW_MS } from '@/domain/pdf';
+import { PDF_EDIT_WINDOW_MS, type PdfLanguage } from '@/domain/pdf';
 import { answerAs, cycleOf, emptyClub, finishAs, MEMBERS, settle, soloRound } from '@/test/backend';
 import { makeBook } from '@/test/factories';
 
@@ -33,16 +33,34 @@ async function as<T>(backend: DemoBackend, uid: string, action: () => Promise<T>
   }
 }
 
-const attachAs = (backend: DemoBackend, cycleId: string, uid: string, upload = file()) =>
-  as(backend, uid, () => backend.club.attachReadingPdf({ cycleId, uid, file: upload }));
+const attachAs = (
+  backend: DemoBackend,
+  cycleId: string,
+  uid: string,
+  options: { upload?: ReturnType<typeof file>; language?: PdfLanguage } = {},
+) =>
+  as(backend, uid, () =>
+    backend.club.attachReadingPdf({
+      cycleId,
+      uid,
+      file: options.upload ?? file(),
+      language: options.language,
+    }),
+  );
 
-const removeAs = (backend: DemoBackend, cycleId: string, uid: string) =>
-  as(backend, uid, () => backend.club.removeReadingPdf({ cycleId, uid }));
+const removeAs = (backend: DemoBackend, cycleId: string, uid: string, language?: PdfLanguage) =>
+  as(backend, uid, () => backend.club.removeReadingPdf({ cycleId, uid, language }));
 
-async function readAs(backend: DemoBackend, cycleId: string, uid: string) {
-  const pdf = (await cycleOf(backend, cycleId)).winner?.pdf;
+async function readAs(
+  backend: DemoBackend,
+  cycleId: string,
+  uid: string,
+  language: PdfLanguage = 'pt',
+) {
+  const winner = (await cycleOf(backend, cycleId)).winner;
+  const pdf = language === 'en' ? winner?.pdfEn : winner?.pdf;
   if (!pdf) throw new Error('Sem PDF anexado');
-  return as(backend, uid, () => backend.club.readReadingPdf({ cycleId, pdf }));
+  return as(backend, uid, () => backend.club.readReadingPdf({ cycleId, pdf, language }));
 }
 
 afterEach(() => {
@@ -65,14 +83,14 @@ describe("the reading's PDF", () => {
     const { backend, cycleId } = await reading();
     const bytes = pdfBytes(5000);
     bytes[4999] = 42;
-    await attachAs(backend, cycleId, 'rafa', file('livro.pdf', bytes));
+    await attachAs(backend, cycleId, 'rafa', { upload: file('livro.pdf', bytes) });
     expect(await readAs(backend, cycleId, 'lia')).toEqual(bytes);
   });
 
   it('refuses a file that is not a PDF', async () => {
     const { backend, cycleId } = await reading();
     const text = file('notas.pdf', new Uint8Array([1, 2, 3]));
-    await expect(attachAs(backend, cycleId, 'rafa', text)).rejects.toMatchObject({
+    await expect(attachAs(backend, cycleId, 'rafa', { upload: text })).rejects.toMatchObject({
       code: 'invalid-data',
     });
   });
@@ -89,7 +107,7 @@ describe("the reading's PDF", () => {
     await attachAs(backend, cycleId, 'rafa');
     const first = await recordOf(backend, cycleId);
 
-    await attachAs(backend, cycleId, 'rafa', file('edição revista.pdf'));
+    await attachAs(backend, cycleId, 'rafa', { upload: file('edição revista.pdf') });
     const second = await recordOf(backend, cycleId);
     expect(second.name).toBe('edição revista.pdf');
     expect(second.id).not.toBe(first.id);
@@ -128,12 +146,48 @@ describe("the reading's PDF", () => {
       as(backend, 'lia', () => backend.club.readReadingPdf({ cycleId, pdf: old })),
     ).rejects.toMatchObject({ code: 'unavailable' });
   });
+
+  it('keeps an English PDF beside the Portuguese one, with its own day to change', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { backend, cycleId } = await reading();
+    const ptBytes = pdfBytes(3000);
+    ptBytes[2999] = 11;
+    const enBytes = pdfBytes(4200);
+    enBytes[4199] = 22;
+
+    await attachAs(backend, cycleId, 'rafa', {
+      upload: file('livro.pdf', ptBytes),
+      language: 'pt',
+    });
+    // A day passes: the Portuguese PDF is locked, while English has not been attached yet.
+    vi.setSystemTime(Date.now() + PDF_EDIT_WINDOW_MS + 1000);
+    await expect(attachAs(backend, cycleId, 'rafa', { language: 'pt' })).rejects.toMatchObject(
+      denied,
+    );
+
+    await attachAs(backend, cycleId, 'rafa', { upload: file('book.pdf', enBytes), language: 'en' });
+    const { winner } = await cycleOf(backend, cycleId);
+    expect(winner?.pdf).toMatchObject({ name: 'livro.pdf', size: 3000 });
+    expect(winner?.pdfEn).toMatchObject({ name: 'book.pdf', size: 4200 });
+    expect(winner?.pdfEnAttachedAt).toBeInstanceOf(Date);
+    expect(await readAs(backend, cycleId, 'lia', 'pt')).toEqual(ptBytes);
+    expect(await readAs(backend, cycleId, 'lia', 'en')).toEqual(enBytes);
+
+    // Removing the English PDF leaves the Portuguese one intact.
+    await removeAs(backend, cycleId, 'rafa', 'en');
+    expect((await cycleOf(backend, cycleId)).winner?.pdfEn).toBeNull();
+    expect(await readAs(backend, cycleId, 'lia', 'pt')).toEqual(ptBytes);
+  });
 });
 
 describe('clearing the PDF', () => {
   it('waits for the reading after the book to be over, then any device clears it', async () => {
     const { backend, cycleId } = await reading();
     await attachAs(backend, cycleId, 'rafa');
+    await attachAs(backend, cycleId, 'rafa', {
+      upload: file('book.pdf', pdfBytes(3500)),
+      language: 'en',
+    });
     // The next book is chosen while this one is read, and replaces it.
     const next = await soloRound(backend, makeBook({ title: 'Livro seguinte' }));
     expect((await cycleOf(backend, cycleId)).status).toBe('finished');
@@ -160,11 +214,21 @@ describe('clearing the PDF', () => {
     expect((await cycleOf(backend, next)).status).toBe('finished');
     const cleared = await cycleOf(backend, cycleId);
     expect(cleared.winner?.pdf).toBeNull();
+    expect(cleared.winner?.pdfEn).toBeNull();
     await expect(
       as(backend, 'teo', () =>
         backend.club.readReadingPdf({
           cycleId,
           pdf: { id: 'x', name: 'livro.pdf', size: 3000, chunks: 1, pages: 12 },
+        }),
+      ),
+    ).rejects.toMatchObject({ code: 'unavailable' });
+    await expect(
+      as(backend, 'teo', () =>
+        backend.club.readReadingPdf({
+          cycleId,
+          language: 'en',
+          pdf: { id: 'y', name: 'book.pdf', size: 3500, chunks: 1, pages: 12 },
         }),
       ),
     ).rejects.toMatchObject({ code: 'unavailable' });

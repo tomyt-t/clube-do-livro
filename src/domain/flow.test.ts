@@ -199,10 +199,14 @@ describe('readyFlowSteps', () => {
   it('clears the PDF of a book once the reading after it is over', () => {
     const pdf = { id: 'arquivo', name: 'livro.pdf', size: 1000, chunks: 1, pages: 10 };
     const old = makeCycle({ number: 2, status: 'finished', winner: { ...winner, pdf } });
+    const oldEn = makeCycle({ number: 2, status: 'finished', winner: { ...winner, pdfEn: pdf } });
     const next = makeCycle({ number: 3, status: 'reading', winner, finishedReaders: 1 });
     expect(readyFlowSteps([old, next], 6)).toEqual([]);
     expect(readyFlowSteps([old, { ...next, status: 'finished' }], 6)).toEqual([
       { kind: 'drop-pdf', cycle: old },
+    ]);
+    expect(readyFlowSteps([oldEn, { ...next, status: 'finished' }], 6)).toEqual([
+      { kind: 'drop-pdf', cycle: oldEn },
     ]);
   });
 });

@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { readerPath } from '@/app/paths';
+
+import { bookKey } from './languages';
 import { drawDensity, fitPage } from './layout';
 import { clampPage, leafCount, leafOf, pagesOn, turn } from './pages';
-import { defaultPrefs, loadPrefs, savePrefs } from './prefs';
+import { defaultPrefs, loadPage, loadPrefs, savePage, savePrefs } from './prefs';
 
 describe('leaves, one page at a time', () => {
   it('has a leaf per page', () => {
@@ -113,5 +116,17 @@ describe('reader preferences', () => {
   it('ignores what an older reader saved', () => {
     localStorage.setItem('clube:leitor', JSON.stringify({ theme: 'night', trim: true }));
     expect(loadPrefs()).toEqual(defaultPrefs());
+  });
+
+  it('remembers the page apart for Portuguese and English, keeping older Portuguese bookmarks', () => {
+    expect(readerPath('ciclo-1')).toBe('/ler/ciclo-1');
+    expect(readerPath('ciclo-1', 'pt')).toBe('/ler/ciclo-1');
+    expect(readerPath('ciclo-1', 'en')).toBe('/ler/ciclo-1/en');
+
+    savePage(bookKey('ciclo-1', 'pt'), 37);
+    savePage(bookKey('ciclo-1', 'en'), 14);
+    expect(localStorage.getItem('clube:leitor:pagina:ciclo-1')).toBe('37');
+    expect(loadPage(bookKey('ciclo-1', 'pt'))).toBe(37);
+    expect(loadPage(bookKey('ciclo-1', 'en'))).toBe(14);
   });
 });

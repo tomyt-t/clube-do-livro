@@ -1,5 +1,3 @@
-import type { CycleId } from '@/domain/types';
-
 /**
  * What the reader remembers on this device: how each person likes to read,
  * and the page they stopped at in each book. Kept in the browser only.
@@ -15,7 +13,8 @@ export interface ReaderPrefs {
 }
 
 const PREFS_KEY = 'clube:leitor';
-const pageKey = (cycleId: CycleId) => `clube:leitor:pagina:${cycleId}`;
+/** Keyed by book: the cycle, and the language for a PDF not in Portuguese (see `bookKey`). */
+const pageKey = (book: string) => `clube:leitor:pagina:${book}`;
 
 function read(key: string): string | null {
   try {
@@ -60,11 +59,11 @@ export function savePrefs(prefs: ReaderPrefs) {
 }
 
 /** The page this device stopped at in a book; null when it never opened it. */
-export function loadPage(cycleId: CycleId): number | null {
-  const page = Number(read(pageKey(cycleId)));
+export function loadPage(book: string): number | null {
+  const page = Number(read(pageKey(book)));
   return Number.isInteger(page) && page >= 1 ? page : null;
 }
 
-export function savePage(cycleId: CycleId, page: number) {
-  write(pageKey(cycleId), String(page));
+export function savePage(book: string, page: number) {
+  write(pageKey(book), String(page));
 }

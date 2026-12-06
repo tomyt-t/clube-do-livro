@@ -46,6 +46,15 @@ export function App({ services }: { services: AppServices }) {
                   </Suspense>
                 }
               />
+              {/* The same book in another language: `/ler/<rodada>/en`. */}
+              <Route
+                path={`${PATHS.reader}/:cycleId/:language`}
+                element={
+                  <Suspense fallback={null}>
+                    <ReaderPage />
+                  </Suspense>
+                }
+              />
               <Route
                 path="*"
                 element={

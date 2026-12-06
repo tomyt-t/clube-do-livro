@@ -10,9 +10,10 @@ rules_version = '2';
 //   (including the admin) can change what another member sent. The one
 //   exception: a nomination the organizer lets go (two members nominated the
 //   same reading) leaves the list, and only its nominator may answer again.
-// * The chosen reading's link and PDF belong to whoever nominated it; the
-//   PDF can change only for a day after it is first attached, and leaves the
-//   storage once the reading after its book is over.
+// * The chosen reading's link and PDFs (Portuguese and/or English) belong to
+//   whoever nominated it; each PDF can change only for a day after it is
+//   first attached, and leaves the storage once the reading after its book
+//   is over.
 // * Votes are anonymous: a ballot is one batch that creates an empty receipt
 //   (who voted), bumps the cycle's ballot count and adds +1 to the chosen
 //   books in a tally (every choice to `votes`, the first one also to
@@ -368,15 +369,24 @@ service cloud.firestore {
       }
 
       // -------------------------------------------------------------- pdf
-      // The reading's PDF, for works in the public domain, kept here in
+      // The reading's PDFs, for works in the public domain, kept here in
       // pieces (a document holds under 1 MiB) named by their place in the
-      // file. Members read them; only whoever nominated the reading stores
-      // them. Once the reading after the book is over, anyone clears them.
+      // file: `pdf` in Portuguese, `pdfEn` in English. Members read them;
+      // only whoever nominated the reading stores them. Once the reading
+      // after the book is over, anyone clears them.
 
       match /pdf/{index} {
         allow get: if isMember();
-        allow create, update: if isMember() && isPdfPiece(cycleId, index);
-        allow delete: if isMember() && (holdsPdf(cycleId) || isPdfExpired(cycleId));
+        allow create, update: if isMember() && isPdfPiece(cycleId, 'pdfAttachedAt', index);
+        allow delete: if isMember()
+          && (holdsPdf(cycleId, 'pdfAttachedAt') || isPdfExpired(cycleId));
+      }
+
+      match /pdfEn/{index} {
+        allow get: if isMember();
+        allow create, update: if isMember() && isPdfPiece(cycleId, 'pdfEnAttachedAt', index);
+        allow delete: if isMember()
+          && (holdsPdf(cycleId, 'pdfEnAttachedAt') || isPdfExpired(cycleId));
       }
     }
 
@@ -608,7 +618,7 @@ service cloud.firestore {
       return before.status in ['reading', 'upcoming']
         && changesOnly(['winner'])
         && after.winner.diff(before.winner).affectedKeys()
-          .hasOnly(['book', 'display', 'pdfUrl', 'pdf', 'pdfAttachedAt'])
+          .hasOnly(['book', 'display', 'pdfUrl', 'pdf', 'pdfAttachedAt', 'pdfEn', 'pdfEnAttachedAt'])
         && after.winner.book.diff(before.winner.book).affectedKeys()
           .hasOnly(['synopsisUrl', 'pages'])
         && isOptionalLink(after.winner.book.synopsisUrl)
@@ -616,28 +626,30 @@ service cloud.firestore {
         && after.winner.get('display', 'text') in ['text', 'link']
         && isOptionalLink(after.winner.get('pdfUrl', null))
         && before.merged.get(own, own) == before.winner.nominationId
-        && (keepsPdf(before.winner, after.winner) || changesPdf(c, before.winner, after.winner));
+        && validPdfSlot(c, before.winner, after.winner, 'pdf', 'pdfAttachedAt')
+        && validPdfSlot(c, before.winner, after.winner, 'pdfEn', 'pdfEnAttachedAt');
     }
 
     // ---------------------------------------------------------- the PDF
-    // Whoever nominated the reading may attach a PDF of it, whenever, while
-    // it is read or waits its turn. From the first one on, it can be
-    // replaced or removed for a day (`pdfAttachedAt` never changes); after
-    // that it stays as it is. Limits shared with src/domain/pdf.ts.
+    // Whoever nominated the reading may attach its PDFs (Portuguese and/or
+    // English), whenever, while it is read or waits its turn. Each language
+    // has its own day to be replaced or removed (`pdfAttachedAt` and
+    // `pdfEnAttachedAt` never change); after that it stays as it is. Limits
+    // shared with src/domain/pdf.ts.
 
-    function pdfPiecePath(c, index) {
+    function pdfPiecePath(c, col, index) {
       let id = string(index);
-      return /databases/$(database)/documents/cycles/$(c)/pdf/$(id);
+      return /databases/$(database)/documents/cycles/$(c)/$(col)/$(id);
     }
 
-    function keepsPdf(before, after) {
-      return after.get('pdf', null) == before.get('pdf', null)
-        && after.get('pdfAttachedAt', null) == before.get('pdfAttachedAt', null);
+    function keepsPdf(before, after, field, stamp) {
+      return !after.diff(before).affectedKeys().hasAny([field, stamp]);
     }
 
-    function canChangePdf(winner) {
-      return !('pdfAttachedAt' in winner)
-        || request.time < winner.pdfAttachedAt + duration.value(24, 'h');
+    function canChangePdf(winner, stamp) {
+      return !(stamp in winner)
+        || (winner[stamp] is timestamp
+          && request.time < winner[stamp] + duration.value(24, 'h'));
     }
 
     function isPdf(pdf) {
@@ -651,43 +663,48 @@ service cloud.firestore {
 
     // The record points at pieces already stored: its first and last belong
     // to this file, and none is left beyond them.
-    function hasPieces(c, pdf) {
-      return get(pdfPiecePath(c, 0)).data.file == pdf.id
-        && get(pdfPiecePath(c, pdf.chunks - 1)).data.file == pdf.id
-        && !exists(pdfPiecePath(c, pdf.chunks));
+    function hasPieces(c, col, pdf) {
+      return get(pdfPiecePath(c, col, 0)).data.file == pdf.id
+        && get(pdfPiecePath(c, col, pdf.chunks - 1)).data.file == pdf.id
+        && !exists(pdfPiecePath(c, col, pdf.chunks));
     }
 
-    function changesPdf(c, before, after) {
-      let pdf = after.get('pdf', null);
-      return canChangePdf(before)
-        && (pdf == null || (isPdf(pdf) && hasPieces(c, pdf)))
-        && ('pdfAttachedAt' in before
-          ? after.pdfAttachedAt == before.pdfAttachedAt
-          : pdf != null && after.pdfAttachedAt == request.time);
+    function changesPdf(c, before, after, field, stamp) {
+      let pdf = after.get(field, null);
+      return canChangePdf(before, stamp)
+        && (pdf == null || (isPdf(pdf) && hasPieces(c, field, pdf)))
+        && (stamp in before
+          ? stamp in after && after[stamp] == before[stamp]
+          : pdf != null && stamp in after && after[stamp] == request.time);
     }
 
-    // Storing or deleting pieces: the reading's nominator, while the PDF can
-    // still change.
-    function holdsPdf(c) {
+    function validPdfSlot(c, before, after, field, stamp) {
+      return keepsPdf(before, after, field, stamp)
+        || changesPdf(c, before, after, field, stamp);
+    }
+
+    // Storing or deleting pieces: the reading's nominator, while that
+    // language's PDF can still change.
+    function holdsPdf(c, stamp) {
       let cycle = get(cyclePath(c)).data;
       let own = ownNomination(c);
       return cycle.status in ['reading', 'upcoming']
         && cycle.merged.get(own, own) == cycle.winner.nominationId
-        && canChangePdf(cycle.winner);
+        && canChangePdf(cycle.winner, stamp);
     }
 
-    function isPdfPiece(c, index) {
+    function isPdfPiece(c, stamp, index) {
       let piece = request.resource.data;
       return index.matches('[0-9]|1[0-9]|2[0-3]')
         && hasExactly(piece, ['file', 'data'])
         && piece.file is string && piece.file.matches('[A-Za-z0-9]{20}')
         && piece.data is bytes && piece.data.size() >= 1 && piece.data.size() <= 900000
-        && holdsPdf(c);
+        && holdsPdf(c, stamp);
     }
 
-    // A book's PDF stays for whoever is still catching up, until the reading
+    // A book's PDFs stay for whoever is still catching up, until the reading
     // after it is over: the round right after it, or the one after that if
-    // the first chose nothing. Then any member's device clears it.
+    // the first chose nothing. Then any member's device clears them.
     function wasReadAfter(number) {
       let next = cyclePath(cycleIdFor(number + 1));
       let second = cyclePath(cycleIdFor(number + 2));
@@ -703,10 +720,12 @@ service cloud.firestore {
     }
 
     function dropsExpiredPdf(before, after) {
+      let changed = after.winner.diff(before.winner).affectedKeys();
       return before.status == 'finished'
         && changesOnly(['winner'])
-        && after.winner.diff(before.winner).affectedKeys().hasOnly(['pdf'])
-        && after.winner.pdf == null
+        && changed.hasOnly(['pdf', 'pdfEn'])
+        && (!changed.hasAny(['pdf']) || ('pdf' in after.winner && after.winner.pdf == null))
+        && (!changed.hasAny(['pdfEn']) || ('pdfEn' in after.winner && after.winner.pdfEn == null))
         && wasReadAfter(before.number);
     }
 

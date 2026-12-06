@@ -1,3 +1,4 @@
+import type { PdfLanguage } from '@/domain/pdf';
 import type { CycleId } from '@/domain/types';
 
 import { BackendError } from '../backend';
@@ -15,8 +16,13 @@ export interface DemoContext {
   personas: readonly DemoPersona[];
   /** Artificial latency so loading states are visible in the demo. */
   latencyMs: number;
-  /** The PDFs attached to readings, by cycle. */
-  files: Map<CycleId, DemoFile>;
+  /** The PDFs attached to readings, by cycle and language (see `fileKey`). */
+  files: Map<string, DemoFile>;
+}
+
+/** Where `files` keeps a reading's PDF in a language: the Portuguese one by the cycle alone. */
+export function fileKey(cycleId: CycleId, language: PdfLanguage): string {
+  return language === 'pt' ? cycleId : `${cycleId}:${language}`;
 }
 
 export function pause(context: DemoContext): Promise<void> {

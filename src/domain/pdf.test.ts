@@ -3,21 +3,25 @@ import { describe, expect, it } from 'vitest';
 import { makeBook, makeCycle } from '@/test/factories';
 
 import {
+  attachedPdf,
   canChangePdf,
   expiredPdfs,
   isPdfExpired,
+  isPdfLanguage,
   joinPdf,
   MAX_PDF_BYTES,
   PDF_CHUNK_BYTES,
   pdfEditDeadline,
   pdfName,
   pdfProblem,
+  readableLanguages,
   readablePdf,
   splitPdf,
 } from './pdf';
 import type { AttachedPdf, Winner } from './types';
 
 const pdf: AttachedPdf = { id: 'arquivo', name: 'livro.pdf', size: 1000, chunks: 1, pages: 10 };
+const pdfEn: AttachedPdf = { id: 'english', name: 'book.pdf', size: 1200, chunks: 1, pages: 11 };
 
 function winnerWith(changes: Partial<Winner> = {}): Winner {
   return {
@@ -113,6 +117,34 @@ describe('the day to change an attached PDF', () => {
     expect(canChangePdf(makeCycle({ status: 'finished', winner }))).toBe(false);
     expect(canChangePdf(makeCycle({ status: 'voting' }))).toBe(false);
   });
+
+  it('gives the English PDF its own day to change, apart from the Portuguese one', () => {
+    const enAttachedAt = new Date('2026-12-01T10:00:00Z');
+    const both = makeCycle({
+      status: 'reading',
+      winner: winnerWith({
+        pdf,
+        pdfAttachedAt: attachedAt,
+        pdfEn,
+        pdfEnAttachedAt: enAttachedAt,
+      }),
+    });
+    expect(isPdfLanguage('pt')).toBe(true);
+    expect(isPdfLanguage('en')).toBe(true);
+    expect(isPdfLanguage('es')).toBe(false);
+    expect(attachedPdf(both.winner ?? winnerWith(), 'pt')).toEqual(pdf);
+    expect(attachedPdf(both.winner ?? winnerWith(), 'en')).toEqual(pdfEn);
+    expect(pdfEditDeadline(reading.winner ?? winnerWith(), 'en')).toBeNull();
+    // Portuguese edit window is over, English has not been attached yet.
+    expect(canChangePdf(reading, new Date('2026-12-01T10:00:00Z'), 'pt')).toBe(false);
+    expect(canChangePdf(reading, new Date('2026-12-01T10:00:00Z'), 'en')).toBe(true);
+    // English edit window runs for a day from its own first upload.
+    expect(pdfEditDeadline(both.winner ?? winnerWith(), 'en')).toEqual(
+      new Date('2026-12-02T10:00:00Z'),
+    );
+    expect(canChangePdf(both, new Date('2026-12-02T09:59:59Z'), 'en')).toBe(true);
+    expect(canChangePdf(both, new Date('2026-12-02T10:00:00Z'), 'en')).toBe(false);
+  });
 });
 
 describe('when a PDF leaves the storage', () => {
@@ -149,5 +181,26 @@ describe('when a PDF leaves the storage', () => {
   it('has nothing to clear where no PDF is attached', () => {
     const plain = makeCycle({ number: 3, status: 'finished', winner: winnerWith() });
     expect(expiredPdfs([plain, book(4, 'finished')])).toEqual([]);
+  });
+
+  it('offers and clears the English PDF on the same schedule', () => {
+    const englishOnly = makeCycle({
+      number: 3,
+      status: 'finished',
+      winner: winnerWith({ pdfEn }),
+    });
+    const bilingual = makeCycle({
+      number: 3,
+      status: 'reading',
+      winner: winnerWith({ pdf, pdfEn }),
+    });
+    expect(readableLanguages([bilingual], bilingual)).toEqual(['pt', 'en']);
+    expect(readableLanguages([englishOnly, book(4, 'reading')], englishOnly)).toEqual(['en']);
+    expect(readablePdf([englishOnly, book(4, 'reading')], englishOnly, 'en')).toEqual(pdfEn);
+    expect(readablePdf([englishOnly, book(4, 'reading')], englishOnly, 'pt')).toBeNull();
+
+    const expired = [englishOnly, book(4, 'finished')];
+    expect(readableLanguages(expired, englishOnly)).toEqual([]);
+    expect(expiredPdfs(expired)).toEqual([englishOnly]);
   });
 });

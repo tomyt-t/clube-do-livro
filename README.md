@@ -32,12 +32,13 @@ colocar no ar está em [`docs/CONFIGURACAO.md`](docs/CONFIGURACAO.md).
   ainda empatar, há um sorteio que qualquer um pode conferir.
 - **Leitura.** Capa, sinopse e o botão **Acabei de ler!**.
 - **Ler no site.** Para obras em domínio público, quem indicou a leitura escolhida pode anexar
-  o PDF dela (até 21,6 MB). O clube lê aqui mesmo, em tela cheia, virando a página em vez de
-  rolar: deslize, toque na borda, setas do teclado ou a roda do mouse. O leitor lembra, em cada
-  aparelho, a página em que a pessoa parou, tem três cores de página (papel, claro e noite),
-  aproxima o texto cortando as margens e mostra duas páginas lado a lado em telas largas. O PDF
-  pode ser trocado ou tirado por 24 horas depois de anexado; fica disponível até a leitura
-  seguinte terminar (para quem ainda está acabando o livro, pelo Histórico) e então é apagado.
+  o PDF dela em português e/ou em inglês (até 21,6 MB cada). O clube lê aqui mesmo, em tela cheia,
+  virando a página em vez de rolar: deslize, toque na borda, setas do teclado ou a roda do mouse.
+  O leitor lembra, em cada aparelho e em cada idioma, a página em que a pessoa parou, tem três
+  cores de página (papel, claro e noite), aproxima o texto cortando as margens e mostra duas
+  páginas lado a lado em telas largas. Cada PDF pode ser trocado ou tirado por 24 horas depois de
+  anexado; fica disponível até a leitura seguinte terminar (para quem ainda está acabando o livro,
+  pelo Histórico) e então é apagado.
 - **O clube anda sozinho.** A votação abre quando todos responderam, o resultado sai quando
   todos votaram, e a próxima rodada começa quando todos terminaram de ler. Quem organiza pode
   avançar manualmente se alguém sumir.

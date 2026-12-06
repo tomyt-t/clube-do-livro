@@ -422,7 +422,7 @@ describe('ReadingPage, the materials of the reading', () => {
       await screen.findByRole('heading', { level: 2, name: 'Torto Arado' }),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Editar/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Anexar PDF' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Anexar PDF/ })).not.toBeInTheDocument();
   });
 });
 
@@ -438,45 +438,79 @@ describe("ReadingPage, the reading's PDF", () => {
     return { ...renderAsMember(<ReadingPage />, uid, { backend }), backend, cycleId };
   }
 
-  it('is attached by whoever nominated the reading, then offered to read on the site', async () => {
+  it('is attached in Portuguese and in English by whoever nominated the reading, then offered to read on the site', async () => {
     const { user } = await readingBy('rafa');
-    expect(await screen.findByRole('button', { name: 'Anexar PDF' })).toBeInTheDocument();
-    expect(screen.getByText(/Opcional, para obras em domínio público/)).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Ler aqui' })).not.toBeInTheDocument();
-
-    await user.upload(screen.getByLabelText('Arquivo PDF da leitura'), pdfFile('Torto Arado.pdf'));
     expect(
-      await screen.findByText('PDF anexado: Torto Arado.pdf (12 páginas, 3 KB).'),
+      await screen.findByRole('button', { name: 'Anexar PDF em português' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Anexar PDF em inglês' })).toBeInTheDocument();
+    expect(screen.getByText(/Opcional, para obras em domínio público/)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Ler em / })).not.toBeInTheDocument();
+
+    await user.upload(
+      screen.getByLabelText('Arquivo PDF em português'),
+      pdfFile('Torto Arado.pdf'),
+    );
+    expect(
+      await screen.findByText('PDF em português: Torto Arado.pdf (12 páginas, 3 KB).'),
     ).toBeInTheDocument();
     expect(screen.getByText(/Dá para trocar ou tirar até /)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Trocar o PDF' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Ler aqui' })).toHaveAttribute('href', '/ler/ciclo-1');
+    expect(screen.getByRole('button', { name: 'Trocar PDF em português' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ler em português' })).toHaveAttribute(
+      'href',
+      '/ler/ciclo-1',
+    );
+    expect(screen.queryByRole('link', { name: 'Ler em inglês' })).not.toBeInTheDocument();
+
+    await user.upload(screen.getByLabelText('Arquivo PDF em inglês'), pdfFile('Crooked Plow.pdf'));
+    expect(
+      await screen.findByText('PDF em inglês: Crooked Plow.pdf (12 páginas, 3 KB).'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Trocar PDF em inglês' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ler em português' })).toHaveAttribute(
+      'href',
+      '/ler/ciclo-1',
+    );
+    expect(screen.getByRole('link', { name: 'Ler em inglês' })).toHaveAttribute(
+      'href',
+      '/ler/ciclo-1/en',
+    );
   });
 
   it('says what is wrong with a file that is not a PDF', async () => {
     const { user } = await readingBy('rafa');
-    const input = await screen.findByLabelText('Arquivo PDF da leitura');
+    const input = await screen.findByLabelText('Arquivo PDF em português');
     await user.upload(input, pdfFile('notas.pdf', 'só um texto'));
     expect(await screen.findByText('Este arquivo não é um PDF.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Anexar PDF' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Anexar PDF em português' })).toBeInTheDocument();
   });
 
-  it('can be taken away within the day, leaving room for another', async () => {
+  it('can be taken away within the day, leaving room for another without touching the other language', async () => {
     const { user } = await readingBy('rafa');
     await user.upload(
-      await screen.findByLabelText('Arquivo PDF da leitura'),
+      await screen.findByLabelText('Arquivo PDF em português'),
       pdfFile('Torto Arado.pdf'),
     );
-    await user.click(await screen.findByRole('button', { name: 'Tirar' }));
-    const dialog = screen.getByRole('dialog', { name: 'Tirar o PDF?' });
+    await user.upload(screen.getByLabelText('Arquivo PDF em inglês'), pdfFile('Crooked Plow.pdf'));
+    await screen.findByText('PDF em inglês: Crooked Plow.pdf (12 páginas, 3 KB).');
+
+    await user.click(screen.getByRole('button', { name: 'Tirar PDF em português' }));
+    const dialog = screen.getByRole('dialog', { name: 'Tirar o PDF em português?' });
     await user.click(within(dialog).getByRole('button', { name: 'Tirar' }));
 
-    expect(await screen.findByRole('button', { name: 'Anexar PDF' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: 'Anexar PDF em português' }),
+    ).toBeInTheDocument();
     expect(screen.getByText(/Dá para anexar outro até /)).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Ler aqui' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Ler em português' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ler em inglês' })).toHaveAttribute(
+      'href',
+      '/ler/ciclo-1/en',
+    );
   });
 
-  it('opens where this device stopped, for every member', async () => {
+  it('keeps the English upload open after the Portuguese edit window ends', async () => {
+    clockAt(brt('2026-12-01T12:00:00'));
     const { backend, cycleId } = await readingBy('rafa');
     const bytes = new TextEncoder().encode('%PDF-1.7'.padEnd(3000, ' '));
     backend.auth.signInAs('rafa');
@@ -487,11 +521,40 @@ describe("ReadingPage, the reading's PDF", () => {
     });
     cleanup();
 
+    clockAt(brt('2026-12-03T12:00:00'));
+    renderAsMember(<ReadingPage />, 'rafa', { backend });
+    expect(await screen.findByText('O prazo para trocar ou tirar terminou.')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Trocar PDF em português' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Anexar PDF em inglês' })).toBeInTheDocument();
+  });
+
+  it('opens each language where this device stopped, for every member', async () => {
+    const { backend, cycleId } = await readingBy('rafa');
+    const bytes = new TextEncoder().encode('%PDF-1.7'.padEnd(3000, ' '));
+    backend.auth.signInAs('rafa');
+    await backend.club.attachReadingPdf({
+      cycleId,
+      uid: 'rafa',
+      file: { name: 'Torto Arado.pdf', bytes, pages: 12 },
+    });
+    await backend.club.attachReadingPdf({
+      cycleId,
+      uid: 'rafa',
+      language: 'en',
+      file: { name: 'Crooked Plow.pdf', bytes, pages: 12 },
+    });
+    cleanup();
+
     localStorage.setItem(`clube:leitor:pagina:${cycleId}`, '37');
+    localStorage.setItem(`clube:leitor:pagina:${cycleId}.en`, '14');
     renderAsMember(<ReadingPage />, 'lia', { backend });
-    const link = await screen.findByRole('link', { name: 'Continuar na página 37' });
-    expect(link).toHaveAttribute('href', '/ler/ciclo-1');
-    expect(screen.queryByRole('button', { name: 'Trocar o PDF' })).not.toBeInTheDocument();
+    const ptLink = await screen.findByRole('link', { name: 'Continuar na página 37 em português' });
+    expect(ptLink).toHaveAttribute('href', '/ler/ciclo-1');
+    const enLink = screen.getByRole('link', { name: 'Continuar na página 14 em inglês' });
+    expect(enLink).toHaveAttribute('href', '/ler/ciclo-1/en');
+    expect(screen.queryByRole('button', { name: /Trocar PDF/ })).not.toBeInTheDocument();
     localStorage.clear();
   });
 });

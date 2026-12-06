@@ -65,6 +65,8 @@ describe('toCycle', () => {
       pdfUrl: null,
       pdf: null,
       pdfAttachedAt: null,
+      pdfEn: null,
+      pdfEnAttachedAt: null,
     });
   });
 
@@ -93,6 +95,20 @@ describe('toCycle', () => {
     for (const pdf of broken) {
       expect(toCycle('c3', { ...raw, winner: { ...winner, pdf } })?.winner?.pdf).toBeNull();
     }
+
+    const pdfEn = { id: 'xyz', name: 'book.pdf', size: 900_000, chunks: 1, pages: 88 };
+    expect(
+      toCycle('c3', { ...raw, winner: { ...winner, pdfEn, pdfEnAttachedAt: stamp } })?.winner,
+    ).toMatchObject({
+      pdf: winner.pdf,
+      pdfAttachedAt: at,
+      pdfEn,
+      pdfEnAttachedAt: at,
+    });
+    expect(
+      toCycle('c3', { ...raw, winner: { ...winner, pdfEn: { ...pdfEn, pages: 0 } } })?.winner
+        ?.pdfEn,
+    ).toBeNull();
   });
 
   it("reads the nominator's materials, and ignores a display it does not know", () => {

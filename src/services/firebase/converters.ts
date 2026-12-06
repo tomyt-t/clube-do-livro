@@ -160,6 +160,8 @@ function toWinner(value: unknown): Winner | null {
     pdfUrl: textOrNull(value.pdfUrl),
     pdf: toAttachedPdf(value.pdf),
     pdfAttachedAt: dateOrNull(value.pdfAttachedAt),
+    pdfEn: toAttachedPdf(value.pdfEn),
+    pdfEnAttachedAt: dateOrNull(value.pdfEnAttachedAt),
   };
 }
 

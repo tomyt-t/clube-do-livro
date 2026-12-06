@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 
-import type { CycleId } from '@/domain/types';
-
 import { useFullscreen } from './fullscreen';
 import { fitPage, type Fit } from './layout';
 import { PageCanvas } from './PageCanvas';
@@ -87,12 +85,12 @@ function Leaves({ document, page, fit, turning, stacked, track }: LeavesProps) {
   );
 }
 
-/** The page the reading is at: remembered on this device, per book. */
-function useSavedPage(cycleId: CycleId, pages: number) {
-  const [page, setPage] = useState(() => clampPage(loadPage(cycleId) ?? 1, pages));
+/** The page the reading is at: remembered on this device, per book (see `bookKey`). */
+function useSavedPage(book: string, pages: number) {
+  const [page, setPage] = useState(() => clampPage(loadPage(book) ?? 1, pages));
   useEffect(() => {
-    savePage(cycleId, page);
-  }, [cycleId, page]);
+    savePage(book, page);
+  }, [book, page]);
   return [page, setPage] as const;
 }
 
@@ -146,7 +144,8 @@ function usePageTurns({ page, setPage, pages, spread, animated }: Navigation) {
 
 interface ReaderProps {
   document: PdfDocument;
-  cycleId: CycleId;
+  /** The book on this device: its cycle, and its language when not Portuguese (see `bookKey`). */
+  bookKey: string;
   title: string;
   onClose: () => void;
 }
@@ -157,10 +156,10 @@ interface ReaderProps {
  * scrolling: swipe, tap or click near an edge, use the arrow keys or the
  * wheel. The bars step aside while reading; a tap in the middle calls them.
  */
-export function Reader({ document, cycleId, title, onClose }: ReaderProps) {
+export function Reader({ document, bookKey, title, onClose }: ReaderProps) {
   const pages = document.numPages;
   const [prefs, changePrefs] = useReaderPrefs();
-  const [page, setPage] = useSavedPage(cycleId, pages);
+  const [page, setPage] = useSavedPage(bookKey, pages);
   const [stage, stageSize] = useStageSize();
   const track = useRef<HTMLDivElement>(null);
   const pageSize = usePageSize(document);

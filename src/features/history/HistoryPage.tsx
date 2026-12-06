@@ -1,5 +1,5 @@
 import { splitTitle } from '@/domain/book';
-import { readablePdf } from '@/domain/pdf';
+import { readableLanguages } from '@/domain/pdf';
 import type { Cycle } from '@/domain/types';
 import { useCycles } from '@/features/club/use-club';
 import { BookCover } from '@/ui/BookCover';
@@ -68,7 +68,7 @@ function HistoryOverview({ all }: { all: readonly Cycle[] }) {
             key={cycle.id}
             cycle={cycle}
             anchor={anchorOf(cycle)}
-            readable={readablePdf(all, cycle) !== null}
+            readable={readableLanguages(all, cycle)}
           />
         ))}
       </div>

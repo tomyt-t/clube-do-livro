@@ -2,6 +2,7 @@ import { useId } from 'react';
 
 import { splitTitle } from '@/domain/book';
 import { drawNumber } from '@/domain/draw';
+import type { PdfLanguage } from '@/domain/pdf';
 import type { Nomination } from '@/domain/types';
 import { CHOSEN } from '@/features/club/methods';
 import { useMemberCount, useNominations } from '@/features/club/use-club';
@@ -46,15 +47,43 @@ function DrawNote({ cycle, nominations }: { cycle: DecidedCycle; nominations: No
   );
 }
 
+interface ReadablePdfsProps {
+  cycle: DecidedCycle;
+  languages: readonly PdfLanguage[];
+}
+
+function ReadablePdfs({ cycle, languages }: ReadablePdfsProps) {
+  if (languages.length === 0) return null;
+  return (
+    <div className={styles.read}>
+      {languages.map((language) => (
+        <ReadHereButton
+          key={language}
+          cycleId={cycle.id}
+          language={language}
+          variant="secondary"
+          compact
+        />
+      ))}
+      {cycle.status === 'finished' && (
+        <p className={styles.meta}>
+          {languages.length > 1 ? 'Os PDFs ficam' : 'O PDF fica'} aqui até a leitura seguinte
+          terminar.
+        </p>
+      )}
+    </div>
+  );
+}
+
 interface CycleRecordProps {
   cycle: DecidedCycle;
   anchor: string;
-  /** Its PDF can still be read on the site (until the reading after it is over). */
-  readable?: boolean;
+  /** The languages its PDF can still be read in on the site (until the reading after it is over). */
+  readable?: readonly PdfLanguage[];
 }
 
 /** One round of the club: the book it chose and how the vote went. */
-export function CycleRecord({ cycle, anchor, readable = false }: CycleRecordProps) {
+export function CycleRecord({ cycle, anchor, readable = [] }: CycleRecordProps) {
   const headingId = useId();
   const nominations = useNominations(cycle.id);
   const members = useMemberCount();
@@ -78,14 +107,7 @@ export function CycleRecord({ cycle, anchor, readable = false }: CycleRecordProp
           </p>
         </div>
       </header>
-      {readable && (
-        <div className={styles.read}>
-          <ReadHereButton cycleId={cycle.id} variant="secondary" compact />
-          {cycle.status === 'finished' && (
-            <p className={styles.meta}>O PDF fica aqui até a leitura seguinte terminar.</p>
-          )}
-        </div>
-      )}
+      <ReadablePdfs cycle={cycle} languages={readable} />
       {showChart && (
         <VoteChart
           rows={chartRows(cycle, loaded)}

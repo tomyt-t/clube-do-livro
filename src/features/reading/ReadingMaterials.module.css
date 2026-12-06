@@ -19,13 +19,18 @@
   color: var(--ink-2);
 }
 
-/* The nominator's PDF: what is attached, until when it can change, and the way to do it. */
+/* The nominator's PDFs: what is attached, until when they can change, and the way to do it. */
 .pdf {
   display: grid;
-  gap: var(--space-2);
+  gap: var(--space-3);
   max-inline-size: 36rem;
   margin-block-start: var(--space-4);
   font-size: var(--text-sm);
+}
+
+.pdfSlot {
+  display: grid;
+  gap: var(--space-2);
 }
 
 .attached {
@@ -37,7 +42,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.pdf .actions {
+.pdfSlot .actions:not(:first-child) {
   margin-block-start: var(--space-1);
 }
 

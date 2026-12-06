@@ -20,7 +20,7 @@ import { refs } from './refs';
 export function createFirebaseClub({ db }: FirebaseServices): ClubPort {
   return {
     attachReadingPdf: (input) => guard(attachReadingPdf(db, input)),
-    removeReadingPdf: ({ cycleId }) => guard(removeReadingPdf(db, cycleId)),
+    removeReadingPdf: ({ cycleId, language }) => guard(removeReadingPdf(db, cycleId, language)),
     readReadingPdf: (input) => guard(readReadingPdf(db, input)),
 
     watchCycles: (subscriber) =>

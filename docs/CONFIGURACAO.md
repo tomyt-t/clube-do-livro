@@ -147,10 +147,11 @@ indicações**, em **Rodada**, enquanto um livro ainda é lido. A leitura contin
 rodada espera a vez e começa quando a leitura atual terminar. Só dá para adiantar uma rodada por
 leitura.
 
-Quando a leitura escolhida é uma obra em domínio público, quem a indicou vê, na aba **Lendo**, o
-botão **Anexar PDF** (até 21,6 MB). O clube passa a ter o botão **Ler aqui**, que abre o livro
-em tela cheia. O PDF fica guardado no Firestore, sem custo no plano gratuito; pode ser trocado ou
-tirado por 24 horas e é apagado sozinho depois que a leitura seguinte termina.
+Quando a leitura escolhida é uma obra em domínio público, quem a indicou vê, na aba **Lendo**, os
+botões **Anexar PDF em português** e **Anexar PDF em inglês** (até 21,6 MB cada). O clube passa a
+ter os botões **Ler em português** e **Ler em inglês**, que abrem o livro em tela cheia. Os PDFs
+ficam guardados no Firestore, sem custo no plano gratuito; cada um pode ser trocado ou tirado por
+24 horas e é apagado sozinho depois que a leitura seguinte termina.
 
 ## Opcionais
 

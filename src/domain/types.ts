@@ -93,10 +93,14 @@ export interface Winner {
   display?: SynopsisDisplay;
   /** A link to the reading's PDF, added by its nominator; missing means none. */
   pdfUrl?: string | null;
-  /** The reading's PDF, attached by its nominator; missing or null means none. */
+  /** The reading's PDF in Portuguese, attached by its nominator; missing or null means none. */
   pdf?: AttachedPdf | null;
   /** When a PDF was first attached: it can be replaced or removed for a day after that. */
   pdfAttachedAt?: Date | null;
+  /** A second PDF of the reading, in English; it has its own day to change (see `domain/pdf.ts`). */
+  pdfEn?: AttachedPdf | null;
+  /** When a PDF in English was first attached. */
+  pdfEnAttachedAt?: Date | null;
 }
 
 /** Counts per nomination. */

@@ -1,7 +1,8 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { emptyClub } from '@/test/backend';
+import { emptyClub, soloRound } from '@/test/backend';
+import { makeBook } from '@/test/factories';
 import { renderAsMember } from '@/test/render';
 
 import { HistoryPage } from './HistoryPage';
@@ -78,6 +79,40 @@ describe('HistoryPage', () => {
     renderAsMember(<HistoryPage />, 'marina', { backend: emptyClub() });
     expect(
       await screen.findByRole('heading', { name: 'Nada no histórico ainda' }),
+    ).toBeInTheDocument();
+  });
+
+  it('offers readable PDFs in Portuguese and in English while the next reading is in progress', async () => {
+    const backend = emptyClub();
+    const first = await soloRound(backend, makeBook({ title: 'Torto Arado' }));
+    const bytes = new TextEncoder().encode('%PDF-1.7'.padEnd(3000, ' '));
+    backend.auth.signInAs('rafa');
+    await backend.club.attachReadingPdf({
+      cycleId: first,
+      uid: 'rafa',
+      file: { name: 'Torto Arado.pdf', bytes, pages: 12 },
+    });
+    await backend.club.attachReadingPdf({
+      cycleId: first,
+      uid: 'rafa',
+      language: 'en',
+      file: { name: 'Crooked Plow.pdf', bytes, pages: 12 },
+    });
+    backend.auth.signInAs('marina');
+    await soloRound(backend, makeBook({ title: 'Cem Anos de Solidão' }));
+
+    renderAsMember(<HistoryPage />, 'lia', { backend });
+    const round = await record('Torto Arado');
+    expect(round.getByRole('link', { name: 'Ler em português' })).toHaveAttribute(
+      'href',
+      `/ler/${first}`,
+    );
+    expect(round.getByRole('link', { name: 'Ler em inglês' })).toHaveAttribute(
+      'href',
+      `/ler/${first}/en`,
+    );
+    expect(
+      round.getByText('Os PDFs ficam aqui até a leitura seguinte terminar.'),
     ).toBeInTheDocument();
   });
 });

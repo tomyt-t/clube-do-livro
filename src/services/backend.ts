@@ -1,3 +1,4 @@
+import type { PdfLanguage } from '@/domain/pdf';
 import type { ConflictGroup, DuplicateFindings, Merged } from '@/domain/review';
 import type {
   AttachedPdf,
@@ -134,21 +135,28 @@ export interface ClubPort {
    */
   setReadingMaterials(input: { cycleId: CycleId; uid: MemberId } & ReadingMaterials): Promise<void>;
   /**
-   * Attaches the reading's PDF, or replaces it. Only its nominator, and only
-   * while it can still change (see `canChangePdf`).
+   * Attaches the reading's PDF in a language (Portuguese when missing), or
+   * replaces it. Only its nominator, and only while it can still change (see
+   * `canChangePdf`).
    */
   attachReadingPdf(input: {
     cycleId: CycleId;
     uid: MemberId;
     file: PdfUpload;
+    language?: PdfLanguage;
     onProgress?: OnProgress;
   }): Promise<void>;
-  /** Takes the reading's PDF away; who and when as for attaching it. */
-  removeReadingPdf(input: { cycleId: CycleId; uid: MemberId }): Promise<void>;
+  /** Takes the reading's PDF in a language away; who and when as for attaching it. */
+  removeReadingPdf(input: {
+    cycleId: CycleId;
+    uid: MemberId;
+    language?: PdfLanguage;
+  }): Promise<void>;
   /** The whole file, its stored pieces joined in order. */
   readReadingPdf(input: {
     cycleId: CycleId;
     pdf: AttachedPdf;
+    language?: PdfLanguage;
     onProgress?: OnProgress;
   }): Promise<Uint8Array>;
   /** Final: a member answers once per cycle. Returns the nomination id, if any. */
@@ -226,7 +234,7 @@ export interface FlowPort {
   finishReading(input: { cycleId: CycleId; startNext: CycleId | null }): Promise<void>;
   /** Starts a chosen reading left waiting with nothing being read. */
   startReading(cycleId: CycleId): Promise<void>;
-  /** Clears a PDF whose time is over (see `isPdfExpired`): its pieces, then its record. */
+  /** Clears the PDFs whose time is over (see `isPdfExpired`), in every language: pieces, then records. */
   dropReadingPdf(cycleId: CycleId): Promise<void>;
 }
 

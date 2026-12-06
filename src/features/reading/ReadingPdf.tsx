@@ -2,15 +2,19 @@ import { useRef, useState } from 'react';
 
 import { useBackend } from '@/app/services';
 import {
+  attachedPdf,
   canChangePdf,
   MAX_PDF_BYTES,
+  PDF_LANGUAGES,
   pdfEditDeadline,
   pdfName,
   pdfProblem,
+  type PdfLanguage,
   type PdfProblem,
 } from '@/domain/pdf';
 import type { AttachedPdf, Cycle, Winner } from '@/domain/types';
 import { useMember } from '@/features/auth/session';
+import { LANGUAGE_NAMES } from '@/features/reader/languages';
 import { countPages } from '@/features/reader/pdfjs';
 import { Button } from '@/ui/Button';
 import { ConfirmDialog } from '@/ui/ConfirmDialog';
@@ -47,12 +51,12 @@ function readBytes(file: File): Promise<Uint8Array> {
   });
 }
 
-/** Sends or removes the PDF, one thing at a time, with a sentence if it fails. */
-function usePdfActions(cycle: Cycle) {
+/** Sends or removes one language's PDF, one thing at a time, with a sentence if it fails. */
+function usePdfActions(cycle: Cycle, language: PdfLanguage) {
   const { club } = useBackend();
   const { user } = useMember();
   const [sending, setSending] = useState<Sending>({ status: 'idle' });
-  const target = { cycleId: cycle.id, uid: user.uid };
+  const target = { cycleId: cycle.id, uid: user.uid, language };
   const fail = (message: string) => {
     setSending({ status: 'failed', message });
   };
@@ -92,26 +96,30 @@ function usePdfActions(cycle: Cycle) {
   return { sending, attach, remove };
 }
 
-/** What can still be done about the PDF, and until when. */
-function windowLine(pdf: AttachedPdf | null, open: boolean, deadline: Date | null): string {
-  if (!open)
-    return pdf ? 'O prazo para trocar ou tirar terminou.' : 'O prazo para anexar terminou.';
-  if (deadline === null) {
-    return (
-      `Opcional, para obras em domínio público: o clube lê aqui no site. Até ` +
-      `${formatSize(MAX_PDF_BYTES)}. Depois de anexar, dá para trocar ou tirar por 24 horas.`
-    );
+/** What can still be done about a language's PDF, and until when (null before any was attached). */
+function windowLine(
+  pdf: AttachedPdf | null,
+  open: boolean,
+  deadline: Date | null,
+  language: PdfLanguage,
+): string | null {
+  if (!open) {
+    return pdf
+      ? 'O prazo para trocar ou tirar terminou.'
+      : `O prazo para anexar o PDF em ${LANGUAGE_NAMES[language]} terminou.`;
   }
+  if (deadline === null) return null;
   const until = formatMoment(deadline);
   return pdf ? `Dá para trocar ou tirar até ${until}.` : `Dá para anexar outro até ${until}.`;
 }
 
-function describePdf(pdf: AttachedPdf): string {
+function describePdf(pdf: AttachedPdf, language: PdfLanguage): string {
   const pages = countOf(pdf.pages, 'página', 'páginas');
-  return `PDF anexado: ${pdf.name} (${pages}, ${formatSize(pdf.size)}).`;
+  return `PDF em ${LANGUAGE_NAMES[language]}: ${pdf.name} (${pages}, ${formatSize(pdf.size)}).`;
 }
 
 interface PdfButtonsProps {
+  language: PdfLanguage;
   attached: boolean;
   busy: boolean;
   onChoose: (file: File) => void;
@@ -119,8 +127,9 @@ interface PdfButtonsProps {
 }
 
 /** Choosing a file (the input itself stays out of sight) and taking the PDF away. */
-function PdfButtons({ attached, busy, onChoose, onRemove }: PdfButtonsProps) {
+function PdfButtons({ language, attached, busy, onChoose, onRemove }: PdfButtonsProps) {
   const input = useRef<HTMLInputElement>(null);
+  const name = LANGUAGE_NAMES[language];
   return (
     <div className={styles.actions}>
       <input
@@ -128,7 +137,7 @@ function PdfButtons({ attached, busy, onChoose, onRemove }: PdfButtonsProps) {
         type="file"
         accept="application/pdf,.pdf"
         className="visually-hidden"
-        aria-label="Arquivo PDF da leitura"
+        aria-label={`Arquivo PDF em ${name}`}
         tabIndex={-1}
         onChange={(event) => {
           const [chosen] = event.target.files ?? [];
@@ -138,10 +147,16 @@ function PdfButtons({ attached, busy, onChoose, onRemove }: PdfButtonsProps) {
         }}
       />
       <Button variant="secondary" compact busy={busy} onClick={() => input.current?.click()}>
-        {attached ? 'Trocar o PDF' : 'Anexar PDF'}
+        {attached ? `Trocar PDF em ${name}` : `Anexar PDF em ${name}`}
       </Button>
       {attached && (
-        <Button variant="quiet" compact disabled={busy} onClick={onRemove}>
+        <Button
+          variant="quiet"
+          compact
+          disabled={busy}
+          aria-label={`Tirar PDF em ${name}`}
+          onClick={onRemove}
+        >
           Tirar
         </Button>
       )}
@@ -149,38 +164,41 @@ function PdfButtons({ attached, busy, onChoose, onRemove }: PdfButtonsProps) {
   );
 }
 
-interface ReadingPdfProps {
+interface PdfSlotProps {
   cycle: Cycle;
   winner: Winner;
+  language: PdfLanguage;
+  now: Date;
 }
 
-/**
- * For whoever nominated the reading: attach its PDF, for the club to read on
- * the site. Optional, and meant for works in the public domain. From the
- * first one on, it can be replaced or removed for a day; then it stays.
- */
-export function ReadingPdf({ cycle, winner }: ReadingPdfProps) {
-  const { sending, attach, remove } = usePdfActions(cycle);
+/** One language's PDF slot, with its own edit window, progress and removal dialog. */
+function PdfSlot({ cycle, winner, language, now }: PdfSlotProps) {
+  const { sending, attach, remove } = usePdfActions(cycle, language);
   const [asking, setAsking] = useState(false);
-  const pdf = winner.pdf ?? null;
-  const deadline = pdfEditDeadline(winner);
-  const open = canChangePdf(cycle);
+  const pdf = attachedPdf(winner, language);
+  const deadline = pdfEditDeadline(winner, language);
+  const open = canChangePdf(cycle, now, language);
   const busy = sending.status === 'sending';
-  // Never attached, and no longer possible: nothing to say.
+  const name = LANGUAGE_NAMES[language];
+  // Never attached, and no longer possible: nothing to say for this language.
   if (!open && deadline === null) return null;
 
+  const line = windowLine(pdf, open, deadline, language);
+
   return (
-    <div className={styles.pdf}>
-      {pdf && <p className={styles.attached}>{describePdf(pdf)}</p>}
-      <p className={styles.hint}>{windowLine(pdf, open, deadline)}</p>
+    <div className={styles.pdfSlot}>
+      {pdf && <p className={styles.attached}>{describePdf(pdf, language)}</p>}
+      {line && <p className={styles.hint}>{line}</p>}
       {busy && (
         <p className={styles.sending} role="status">
-          {pdf ? 'Atualizando o PDF' : 'Enviando o PDF'}: {Math.round(sending.progress * 100)}%
+          {pdf ? `Atualizando o PDF em ${name}` : `Enviando o PDF em ${name}`}:{' '}
+          {Math.round(sending.progress * 100)}%
         </p>
       )}
       {sending.status === 'failed' && <Notice tone="error">{sending.message}</Notice>}
       {open && (
         <PdfButtons
+          language={language}
           attached={pdf !== null}
           busy={busy}
           onChoose={(file) => {
@@ -193,7 +211,7 @@ export function ReadingPdf({ cycle, winner }: ReadingPdfProps) {
       )}
       <ConfirmDialog
         open={asking}
-        title="Tirar o PDF?"
+        title={`Tirar o PDF em ${name}?`}
         confirmLabel="Tirar"
         tone="danger"
         onConfirm={() => {
@@ -204,8 +222,46 @@ export function ReadingPdf({ cycle, winner }: ReadingPdfProps) {
           setAsking(false);
         }}
       >
-        <p>O clube deixa de poder ler este PDF aqui.</p>
+        <p>O clube deixa de poder ler o PDF em {name} aqui.</p>
       </ConfirmDialog>
+    </div>
+  );
+}
+
+interface ReadingPdfProps {
+  cycle: Cycle;
+  winner: Winner;
+}
+
+/**
+ * For whoever nominated the reading: attach its PDFs (Portuguese and/or
+ * English), for the club to read on the site. Optional, and meant for works
+ * in the public domain. Each language can be replaced or removed for a day
+ * from the first upload; then it stays.
+ */
+export function ReadingPdf({ cycle, winner }: ReadingPdfProps) {
+  const now = new Date();
+  const visible = PDF_LANGUAGES.some(
+    (language) => canChangePdf(cycle, now, language) || pdfEditDeadline(winner, language) !== null,
+  );
+  if (!visible) return null;
+
+  const showIntro = PDF_LANGUAGES.some(
+    (language) => canChangePdf(cycle, now, language) && pdfEditDeadline(winner, language) === null,
+  );
+
+  return (
+    <div className={styles.pdf}>
+      {showIntro && (
+        <p className={styles.hint}>
+          Opcional, para obras em domínio público: o clube lê aqui no site, em português e em inglês
+          (até {formatSize(MAX_PDF_BYTES)} cada). Depois de anexar, dá para trocar ou tirar por 24
+          horas.
+        </p>
+      )}
+      {PDF_LANGUAGES.map((language) => (
+        <PdfSlot key={language} cycle={cycle} winner={winner} language={language} now={now} />
+      ))}
     </div>
   );
 }

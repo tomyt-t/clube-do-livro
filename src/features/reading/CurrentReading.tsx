@@ -2,6 +2,7 @@ import { useId } from 'react';
 
 import { splitTitle } from '@/domain/book';
 import type { AfterReading } from '@/domain/cycle';
+import { attachedPdf, PDF_LANGUAGES } from '@/domain/pdf';
 import { planOf } from '@/domain/schedule';
 import type { Cycle, Winner } from '@/domain/types';
 import { CHOSEN } from '@/features/club/methods';
@@ -52,15 +53,22 @@ interface ReadingActionsProps {
   showsText: boolean;
 }
 
-/** The book itself, when its PDF is attached; the synopsis link when its text is not shown; a PDF kept elsewhere. */
+/** The book itself, in each language its PDF is attached in; the synopsis link when its text is not shown; a PDF kept elsewhere. */
 function ReadingActions({ cycle, winner, showsText }: ReadingActionsProps) {
   const link = showsText ? null : winner.book.synopsisUrl;
   const { pdfUrl } = materialsOf(winner);
-  const attached = winner.pdf ?? null;
-  if (!link && !pdfUrl && !attached) return null;
+  const attached = PDF_LANGUAGES.filter((language) => attachedPdf(winner, language) !== null);
+  if (!link && !pdfUrl && attached.length === 0) return null;
   return (
     <div className={styles.actions}>
-      {attached && <ReadHereButton cycleId={cycle.id} />}
+      {attached.map((language, index) => (
+        <ReadHereButton
+          key={language}
+          cycleId={cycle.id}
+          language={language}
+          variant={index === 0 ? 'primary' : 'secondary'}
+        />
+      ))}
       {link && <ExternalButton href={link} label={withHost('Ler sinopse', link)} />}
       {pdfUrl && <ExternalButton href={pdfUrl} label={withHost('Abrir o PDF', pdfUrl)} />}
     </div>
