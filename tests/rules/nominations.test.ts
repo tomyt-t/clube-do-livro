@@ -306,6 +306,11 @@ describe('book validation', () => {
     );
   });
 
+  it('accepts a page count, or none', async () => {
+    await assertSucceeds(rawNominate(dbAs(env, ana), ana.uid, { ...valid, pages: 212 }));
+    await assertSucceeds(rawNominate(dbAs(env, bia), bia.uid, { ...valid, pages: null }));
+  });
+
   it.each([
     ['an empty title', { title: '' }],
     ['an unknown field', { nominatedBy: 'ana' }],
@@ -322,6 +327,11 @@ describe('book validation', () => {
     ['an oversized upload', { coverUrl: `data:image/jpeg;base64,${'A'.repeat(200_001)}` }],
     ['a title over 200 characters', { title: 'x'.repeat(201) }],
     ['a title that is not text', { title: 42 }],
+    ['a page count of zero', { pages: 0 }],
+    ['a negative page count', { pages: -3 }],
+    ['a fractional page count', { pages: 12.5 }],
+    ['a page count over 10000', { pages: 10_001 }],
+    ['a page count that is not a number', { pages: '212' }],
   ])('rejects %s', async (_case, change) => {
     await assertFails(rawNominate(dbAs(env, ana), ana.uid, { ...valid, ...change }));
   });

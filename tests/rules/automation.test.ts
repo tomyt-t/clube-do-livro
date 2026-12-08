@@ -376,14 +376,11 @@ describe('the page count', () => {
   it('may come with a nomination', async () => {
     await seedAllowlist(env);
     await withoutRules(env, (db) => setDoc(doc(db, 'cycles', CYCLE), cycleData()));
-    const nominate = (pages: unknown) =>
-      answerNominationCall(dbAs(env, bia), {
-        cycleId: CYCLE,
-        uid: bia.uid,
-        answer: { kind: 'nominate', book: { ...bookFor(N_BIA), pages: pages as number } },
-      });
-    await assertFails(nominate(-3));
-    await assertSucceeds(nominate(212));
+    // The counts the rules refuse are with the rest of the book's fields, in
+    // nominations.test.ts: the app refuses them before sending.
+    const book = { ...bookFor(N_BIA), pages: 212 };
+    const answer = { cycleId: CYCLE, uid: bia.uid, answer: { kind: 'nominate' as const, book } };
+    await assertSucceeds(answerNominationCall(dbAs(env, bia), answer));
   });
 });
 

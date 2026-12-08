@@ -196,9 +196,13 @@ service cloud.firestore {
     // on or after its last pages are due. The next round opens at noon on
     // the Saturday before, its nominations close at noon on the Sunday of
     // the meeting and its vote a day later.
+    //
+    // Days are whole numbers, kept with int(): math.floor returns a float,
+    // even for an int, and timestamp.value refuses a float. Every count here
+    // is positive, so int() rounds down as Math.floor does in the app.
 
     function clubDay(t) {
-      return math.floor((t.toMillis() - 10800000) / 86400000);
+      return int((t.toMillis() - 10800000) / 86400000);
     }
 
     // 0 for Monday up to 6 for Sunday (1 Jan 1970 was a Thursday).
@@ -219,7 +223,7 @@ service cloud.firestore {
     function meetingDay(reading) {
       let start = clubDay(reading.readingStartedAt);
       let anchor = start + (7 - weekday(start)) % 7;
-      let due = anchor + math.floor((reading.winner.book.pages + 11) / 12);
+      let due = anchor + int((reading.winner.book.pages + 11) / 12);
       return due + (6 - weekday(due));
     }
 
