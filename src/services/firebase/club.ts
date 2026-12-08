@@ -3,13 +3,21 @@ import { orderBy, query } from 'firebase/firestore';
 import type { ClubPort } from '../backend';
 
 import type { FirebaseServices } from './app';
-import { toCycle, toMember, toNomination, toOwnAnswer, toSettings } from './converters';
+import {
+  toAvailability,
+  toCycle,
+  toMember,
+  toNomination,
+  toOwnAnswer,
+  toSettings,
+} from './converters';
 import { guard } from './errors';
 import { dataOf, listenToDoc, listenToQuery } from './listen';
 import {
   answerNominationCall,
   castBallot,
   markFinished,
+  saveAvailability,
   setReadingPages,
   saveMemberProfile,
   setReadingMaterials,
@@ -75,5 +83,10 @@ export function createFirebaseClub({ db }: FirebaseServices): ClubPort {
     markFinished: ({ cycleId, uid }) => guard(markFinished(db, cycleId, uid)),
 
     setReadingPages: ({ cycleId, pages }) => guard(setReadingPages(db, cycleId, pages)),
+
+    watchAvailability: (cycleId, subscriber) =>
+      listenToQuery(refs.availability(db, cycleId), toAvailability, subscriber),
+
+    saveAvailability: ({ cycleId, uid, slots }) => guard(saveAvailability(db, cycleId, uid, slots)),
   };
 }

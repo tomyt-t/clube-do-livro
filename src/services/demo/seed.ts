@@ -152,6 +152,7 @@ export function createDemoState(
     tallies: {},
     receipts: {},
     readers: {},
+    availability: {},
     settings: { members: 0 },
   };
   DEMO_PERSONAS.filter((persona) => persona.uid !== OUTSIDER).forEach((persona) => {
@@ -169,5 +170,13 @@ export function createDemoState(
 /** Only the allowlist and members: for tests that build their own cycles. */
 export function createEmptyDemoState(): DemoState {
   const state = createDemoState();
-  return { ...state, cycles: {}, nominations: {}, answers: {}, tallies: {}, readers: {} };
+  return {
+    ...state,
+    cycles: {},
+    nominations: {},
+    answers: {},
+    tallies: {},
+    readers: {},
+    availability: {},
+  };
 }

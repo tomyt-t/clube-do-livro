@@ -22,7 +22,7 @@ function renderShell(route = '/', photos: readonly ClubPhoto[] = []) {
 }
 
 describe('AppShell', () => {
-  it('shows the club name, the three sections and the account slot', async () => {
+  it('shows the club name, the four sections and the account slot', async () => {
     renderShell();
     expect(await screen.findByRole('link', { name: 'Clube de Teste' })).toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Principal' });
@@ -30,7 +30,7 @@ describe('AppShell', () => {
       within(nav)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Lendo', 'Votação', 'Histórico']);
+    ).toEqual(['Lendo', 'Reuniões', 'Votação', 'Histórico']);
     expect(screen.getByRole('button', { name: 'Conta' })).toBeInTheDocument();
   });
 

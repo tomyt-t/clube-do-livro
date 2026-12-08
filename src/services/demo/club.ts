@@ -23,6 +23,7 @@ import {
   type Unsubscribe,
 } from '../backend';
 
+import { availabilityActions } from './availability';
 import { deny, isAdmin, pause, requireMember, requireSelf, type DemoContext } from './context';
 import { pdfActions } from './pdf';
 import type { DemoState } from './state';
@@ -316,5 +317,7 @@ export function createDemoClub(context: DemoContext): ClubPort {
         if (cycle) cycle.finishedReaders += 1;
       });
     },
+
+    ...availabilityActions(context),
   };
 }

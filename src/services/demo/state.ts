@@ -1,3 +1,4 @@
+import type { StoredDays } from '@/domain/availability';
 import type {
   ClubSettings,
   Cycle,
@@ -22,6 +23,8 @@ export interface DemoState {
   receipts: Record<CycleId, MemberId[] | undefined>;
   /** Who marked "Acabei de ler!", per cycle. */
   readers: Record<CycleId, MemberId[] | undefined>;
+  /** When each member can meet to close the book, per cycle, as Firestore stores it. */
+  availability: Record<CycleId, Record<MemberId, StoredDays> | undefined>;
   settings: ClubSettings;
 }
 

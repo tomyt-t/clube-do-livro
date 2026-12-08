@@ -2,7 +2,7 @@ import { motion } from 'motion/react';
 import type { ComponentType, SVGProps } from 'react';
 import { NavLink } from 'react-router';
 
-import { BallotIcon, OpenBookIcon, ShelfIcon } from '@/ui/icons';
+import { BallotIcon, CalendarIcon, OpenBookIcon, ShelfIcon } from '@/ui/icons';
 
 import styles from './MainNav.module.css';
 import { PATHS } from './paths';
@@ -15,6 +15,7 @@ interface NavItem {
 
 const ITEMS: readonly NavItem[] = [
   { to: PATHS.reading, label: 'Lendo', Icon: OpenBookIcon },
+  { to: PATHS.meetings, label: 'Reuniões', Icon: CalendarIcon },
   { to: PATHS.election, label: 'Votação', Icon: BallotIcon },
   { to: PATHS.history, label: 'Histórico', Icon: ShelfIcon },
 ];

@@ -1,0 +1,290 @@
+/* The closing meeting: a block under an ink rule, like every section. */
+.meeting {
+  padding-block-start: 0.875rem;
+  border-block-start: 1px solid var(--ink);
+}
+
+.label {
+  color: var(--ink-2);
+  font: 600 var(--text-xs) var(--sans);
+  letter-spacing: 0.01em;
+}
+
+.headline {
+  margin-block-start: var(--space-2);
+  font: 650 1.5rem / 1.1 var(--serif);
+  letter-spacing: -0.015em;
+}
+
+.detail {
+  max-inline-size: 34rem;
+  margin-block-start: 0.375rem;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+
+/* The same colophon as the reading's facts. */
+.facts {
+  composes: facts from '../reading/CurrentReading.module.css';
+}
+
+.quiet {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+
+/* ------------------------------------------------------------- the toolbar */
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+  margin-block-start: var(--space-5);
+}
+
+.brush {
+  inline-size: min(100%, 17rem);
+}
+
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-block-size: 2.5rem;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  color: var(--yes);
+  font-weight: 600;
+}
+
+.failed {
+  color: var(--no);
+}
+
+.hint {
+  margin-block: var(--space-3);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.touchHint {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .mouseHint {
+    display: none;
+  }
+
+  .touchHint {
+    display: inline;
+  }
+}
+
+/* -------------------------------------------------------------- the legend */
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin-block-start: var(--space-3);
+  padding: 0;
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  list-style: none;
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4375rem;
+}
+
+.swatch {
+  flex: none;
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+  border-radius: var(--radius);
+}
+
+.swatchPresencial {
+  background: var(--accent);
+}
+
+.swatchOnline {
+  background:
+    repeating-linear-gradient(
+      135deg,
+      transparent 0 3px,
+      color-mix(in srgb, var(--accent) 18%, transparent) 3px 5px
+    ),
+    var(--accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.swatchOthers {
+  inline-size: 1.75rem;
+  background: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--yes) 14%, transparent),
+    color-mix(in srgb, var(--yes) 52%, transparent)
+  );
+}
+
+.swatchPast {
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--ink) 18%, transparent) 0 1px,
+    transparent 1px 4px
+  );
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+/* --------------------------------------------------------- the member's list */
+
+.own {
+  margin-block-start: var(--space-6);
+  padding-block-start: 0.875rem;
+  border-block-start: 1px solid var(--ink);
+}
+
+.ownHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin-block-end: var(--space-3);
+}
+
+.ownTitle {
+  font: 650 1.1875rem / 1.15 var(--serif);
+  letter-spacing: -0.01em;
+}
+
+.ownList {
+  padding: 0;
+  list-style: none;
+}
+
+.ownList li + li {
+  border-block-start: 1px solid var(--line);
+}
+
+.ownItem {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'icon day mode'
+    'icon time mode';
+  align-items: center;
+  column-gap: var(--space-3);
+  inline-size: 100%;
+  min-block-size: 3.25rem;
+  padding: var(--space-2) 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: start;
+}
+
+.ownItem:hover .ownDay {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.ownIcon {
+  grid-area: icon;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  color: var(--accent);
+}
+
+.ownDay {
+  grid-area: day;
+  font-weight: 600;
+}
+
+.ownTime {
+  grid-area: time;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.ownMode {
+  grid-area: mode;
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+@media (min-width: 36rem) {
+  .ownItem {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas: 'icon day time mode';
+  }
+
+  .ownMode {
+    min-inline-size: 5rem;
+    text-align: end;
+  }
+}
+
+/* ---------------------------------------------------- where most people can */
+
+.best {
+  margin-block-start: var(--space-6);
+  padding-block-start: 0.875rem;
+  border-block-start: 1px solid var(--ink);
+}
+
+.bestList {
+  margin-block-start: var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.bestTime {
+  padding-block: var(--space-3);
+}
+
+.bestTime + .bestTime {
+  border-block-start: 1px solid var(--line);
+}
+
+.bestWhen {
+  font: 600 1.0625rem / 1.25 var(--serif);
+}
+
+.bestWho {
+  margin-block-start: 0.25rem;
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+
+.bestHow {
+  margin-block-start: 0.125rem;
+  color: var(--yes);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+/* Desktop: in the sidebar, under the facts, the same ruled rows. */
+@media (min-width: 60rem) {
+  .best {
+    margin-block-start: 0;
+  }
+}

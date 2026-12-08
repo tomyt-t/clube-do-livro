@@ -3,6 +3,8 @@ import type { PdfLanguage } from '@/domain/pdf';
 /** Every page has an address of its own (`/votacao`); see `vite-plugins/spa-fallback.ts`. */
 export const PATHS = {
   reading: '/',
+  /** When people can meet to close the book being read. */
+  meetings: '/reunioes',
   election: '/votacao',
   history: '/historico',
   /** Only for the organizer; reached from the account menu. */

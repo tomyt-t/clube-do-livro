@@ -164,3 +164,35 @@ export function SwapIcon(props: IconProps) {
     </Icon>
   );
 }
+
+/** A page of a wall calendar: the meetings tab. */
+export function CalendarIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 5.5h16v14H4Z" />
+      <path d="M4 9.5h16" />
+      <path d="M8.5 3.5v4M15.5 3.5v4" />
+      <path d="M8 13.5h2M14 13.5h2M8 16.5h2" />
+    </Icon>
+  );
+}
+
+/** Someone there in person. */
+export function PersonIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="8" r="3.5" />
+      <path d="M5 20c.7-4 3.4-6.2 7-6.2s6.3 2.2 7 6.2" />
+    </Icon>
+  );
+}
+
+/** Someone on a call: online. */
+export function ScreenIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 5h16v11H4Z" />
+      <path d="M8.5 20h7M12 16v4" />
+    </Icon>
+  );
+}

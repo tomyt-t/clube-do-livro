@@ -11,6 +11,7 @@ import {
   type Firestore,
 } from 'firebase/firestore';
 
+import { encodeDays, type AvailabilitySlot } from '@/domain/availability';
 import { titleKey } from '@/domain/title-key';
 import type {
   CycleId,
@@ -143,16 +144,26 @@ export async function markFinished(db: Firestore, cycleId: CycleId, uid: MemberI
   await batch.commit();
 }
 
-/**
- * The materials of the reading the member nominated (see
- * `isReadingNominator`): its link, whether the page shows the synopsis text
- * or only that link, and a link to its PDF.
- */
+/** The member's availability for the book's closing meeting, all of it, as `isAvailability` takes it. */
+export async function saveAvailability(
+  db: Firestore,
+  cycleId: CycleId,
+  uid: MemberId,
+  slots: readonly AvailabilitySlot[],
+) {
+  await setDoc(refs.ownAvailability(db, cycleId, uid), { days: encodeDays(slots) });
+}
+
 /** The page count of the book being read; the rules say who may set it, and when. */
 export async function setReadingPages(db: Firestore, cycleId: CycleId, pages: number) {
   await updateDoc(refs.cycle(db, cycleId), { 'winner.book.pages': pages });
 }
 
+/**
+ * The materials of the reading the member nominated (see
+ * `isReadingNominator`): its link, whether the page shows the synopsis text
+ * or only that link, and a link to its PDF.
+ */
 export async function setReadingMaterials(
   db: Firestore,
   cycleId: CycleId,

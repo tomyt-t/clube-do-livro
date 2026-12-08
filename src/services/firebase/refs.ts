@@ -37,6 +37,11 @@ export const refs = {
   reader: (db: Firestore, cycleId: CycleId, uid: MemberId) =>
     doc(db, 'cycles', cycleId, 'readers', uid),
   readers: (db: Firestore, cycleId: CycleId) => collection(db, 'cycles', cycleId, 'readers'),
+  /** When each member can meet to close the book, by their uid (see `domain/availability.ts`). */
+  availability: (db: Firestore, cycleId: CycleId) =>
+    collection(db, 'cycles', cycleId, 'availability'),
+  ownAvailability: (db: Firestore, cycleId: CycleId, uid: MemberId) =>
+    doc(db, 'cycles', cycleId, 'availability', uid),
   /**
    * One piece of the reading's PDF in a language, by its place in the file
    * (0, 1, 2...): `pdf/` for Portuguese (the first one), `pdfEn/` for English.

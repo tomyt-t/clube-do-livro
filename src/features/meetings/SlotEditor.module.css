@@ -1,0 +1,178 @@
+/* A card beside the slot, like a calendar app's quick editor. */
+.editor {
+  position: absolute;
+  z-index: 6;
+  display: grid;
+  gap: var(--space-4);
+  inline-size: 17.5rem;
+  padding: var(--space-4) var(--space-4) var(--space-4);
+  border-block-start: 2px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow:
+    0 0 0 1px var(--line-2),
+    0 24px 48px -24px rgb(10 14 30 / 0.45);
+  cursor: auto;
+  animation: rise var(--duration) var(--ease-out);
+}
+
+.editor:focus {
+  outline: none;
+}
+
+/* Phones: a sheet over the tab bar, the whole width. */
+.sheet {
+  position: fixed;
+  inset: auto 0 calc(var(--tabbar-height) + env(safe-area-inset-bottom));
+  z-index: 20;
+  inline-size: auto;
+  max-block-size: calc(100dvh - var(--topbar-height) - var(--tabbar-height) - 1rem);
+  overflow-y: auto;
+  padding: var(--space-4) var(--gutter) var(--space-5);
+  border-radius: 0;
+  box-shadow:
+    0 -1px 0 var(--line-2),
+    0 -24px 48px -28px rgb(10 14 30 / 0.5);
+}
+
+.head {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.title {
+  font-size: 1.25rem;
+  line-height: 1.1;
+}
+
+.close {
+  display: grid;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  margin: -0.25rem -0.375rem 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--ink-2);
+}
+
+.close:hover {
+  color: var(--ink);
+}
+
+.field {
+  display: grid;
+  gap: 0.3125rem;
+  align-content: start;
+}
+
+.fieldLabel {
+  padding: 0;
+  color: var(--ink-2);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.times {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+
+.time,
+.select {
+  inline-size: 100%;
+  min-block-size: 2.625rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--text-body);
+  font-variant-numeric: tabular-nums;
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+
+.time:hover,
+.select:hover {
+  border-color: var(--ink-2);
+}
+
+.time:focus-visible,
+.select:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.invalid,
+.invalid:hover {
+  border-color: var(--no);
+}
+
+.error {
+  color: var(--no);
+  font-size: var(--text-xs);
+  line-height: 1.35;
+}
+
+.company {
+  display: grid;
+  gap: 0.375rem;
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--line);
+}
+
+.nobody {
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.people {
+  display: grid;
+  gap: 0.3125rem;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.people li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.people svg {
+  flex: none;
+  color: var(--yes);
+}
+
+.person {
+  font-weight: 600;
+}
+
+.part {
+  margin-inline-start: auto;
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}

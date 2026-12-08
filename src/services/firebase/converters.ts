@@ -1,5 +1,6 @@
 import { Timestamp } from 'firebase/firestore';
 
+import { decodeDays, type MemberAvailability } from '@/domain/availability';
 import { SYNOPSIS_SOURCES } from '@/domain/book';
 import { isPageCount } from '@/domain/schedule';
 import { MAX_PDF_BYTES, MAX_PDF_CHUNKS, MAX_PDF_NAME, MAX_PDF_PAGES } from '@/domain/pdf';
@@ -212,6 +213,11 @@ export function toOwnAnswer(data: Data): OwnAnswer {
 
 export function toMember(uid: string, data: Data): MemberProfile {
   return { uid, name: text(data.name) || 'Leitor', photoURL: textOrNull(data.photoURL) };
+}
+
+/** A member's availability, by their uid; days that are not as stored are left out. */
+export function toAvailability(uid: string, data: Data): MemberAvailability {
+  return { uid, slots: decodeDays(data.days) };
 }
 
 export function toAllowlistEntry(email: string, data: Data): AllowlistEntry {

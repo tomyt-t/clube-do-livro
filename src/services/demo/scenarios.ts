@@ -3,19 +3,21 @@ import { addBallot, emptyResults } from '@/domain/tally';
 import type { Cycle, Nomination } from '@/domain/types';
 
 import { DEMO_BOOKS } from './books';
+import { seedMeeting } from './meeting';
 import type { DemoState } from './state';
 
 /**
  * Where the demo's current cycle (number 4) stands, so each screen of the
  * election can be tried without the organizer's controls.
  */
-export type DemoScenario = 'nominating' | 'reviewing' | 'voting' | 'reading';
+export type DemoScenario = 'nominating' | 'reviewing' | 'voting' | 'reading' | 'meeting';
 
 export const DEMO_SCENARIOS: readonly { id: DemoScenario; label: string }[] = [
   { id: 'nominating', label: 'Indicações' },
   { id: 'reviewing', label: 'Conferência' },
   { id: 'voting', label: 'Votação' },
   { id: 'reading', label: 'Lendo' },
+  { id: 'meeting', label: 'Reunião' },
 ];
 
 const READING = cycleIdFor(3);
@@ -126,12 +128,27 @@ function seedReading(state: DemoState) {
   if (reading) reading.finishedReaders = readers.length;
 }
 
+/** The book being read has its page count, and four members said when they can meet to close it. */
+function seedMeetingTimes(state: DemoState, now: Date) {
+  seedReading(state);
+  const reading = state.cycles[READING];
+  if (reading) seedMeeting(state, reading, now);
+}
+
+const SEEDS: Record<DemoScenario, (state: DemoState, now: Date) => void> = {
+  nominating: seedNominating,
+  reviewing: seedReviewing,
+  voting: seedVoting,
+  reading: seedReading,
+  meeting: seedMeetingTimes,
+};
+
+/** Where the book is still being read and no round has opened yet. */
+const BEFORE_THE_ROUND: readonly DemoScenario[] = ['reading', 'meeting'];
+
 export function seedCurrentCycle(state: DemoState, now: Date, scenario: DemoScenario) {
-  if (scenario === 'voting') seedVoting(state, now);
-  else if (scenario === 'reviewing') seedReviewing(state, now);
-  else if (scenario === 'reading') seedReading(state);
-  else seedNominating(state, now);
-  if (scenario === 'reading') return;
+  SEEDS[scenario](state, now);
+  if (BEFORE_THE_ROUND.includes(scenario)) return;
   // The round is open while the book is still read: everyone finished it,
   // so everyone nominates and votes (from round 3 on, only readers do).
   const everyone = ['marina', 'rafa', 'julia', 'teo', 'bruno', 'lia'];

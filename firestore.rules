@@ -31,10 +31,14 @@ rules_version = '2';
 //   is still read; the chosen book replaces it in the same batch. The
 //   organizer may take a step at any time. From round 3 on, only who
 //   finished the book before a round nominates or votes in it.
+// * While the book is read, each member marks when they can meet to close
+//   it, in person or online, on the days the meeting can be; the club sees
+//   everyone's. Only the member changes their own.
 // * Everything not explicitly allowed is denied.
 //
 // Limits shared with src/domain: book fields (book.ts), two choices per
-// ballot and 16 options (voting.ts). Rules have no loops, so list checks are
+// ballot and 16 options (voting.ts), the meeting's days and their marks
+// (availability.ts). Rules have no loops, so list checks are
 // unrolled, each slot guarded by the list's size.
 //
 // Firestore evaluates at most 1000 expressions per request, shared by every
@@ -220,10 +224,15 @@ service cloud.firestore {
         && isPageCount(reading.winner.book.get('pages', null));
     }
 
-    function meetingDay(reading) {
+    // The day the book's last pages are due.
+    function dueDay(reading) {
       let start = clubDay(reading.readingStartedAt);
       let anchor = start + (7 - weekday(start)) % 7;
-      let due = anchor + int((reading.winner.book.pages + 11) / 12);
+      return anchor + int((reading.winner.book.pages + 11) / 12);
+    }
+
+    function meetingDay(reading) {
+      let due = dueDay(reading);
       return due + (6 - weekday(due));
     }
 
@@ -370,6 +379,16 @@ service cloud.firestore {
       match /readers/{uid} {
         allow read: if isMember();
         allow create: if isMember() && isSelf(uid) && isNewReaderMark(cycleId);
+      }
+
+      // ----------------------------------------------------- availability
+      // When each member can meet to close the book, and how: the club sees
+      // everyone's, to find a time; each member changes only their own.
+
+      match /availability/{uid} {
+        allow read: if isMember();
+        allow create, update: if isMember() && isSelf(uid)
+          && isAvailability(get(cyclePath(cycleId)).data, request.resource.data);
       }
 
       // -------------------------------------------------------------- pdf
@@ -592,6 +611,33 @@ service cloud.firestore {
         && get(cyclePath(c)).data.status == 'reading'
         && getAfter(cyclePath(c)).data.finishedReaders
           == get(cyclePath(c)).data.finishedReaders + 1;
+    }
+
+    // ------------------------------------------------------- availability
+    // Marked while the book is read and has a calendar, on the days its
+    // closing meeting can be: from the day its last pages are due to the
+    // Sunday of the meeting (meetingDays in src/domain/availability.ts).
+    // Each day, keyed by its club day, is one mark per 5 minutes from
+    // midnight: `-` none, `p` in person, `o` online.
+
+    function isAvailability(reading, data) {
+      return reading.status == 'reading' && hasPlan(reading)
+        && hasExactly(data, ['days']) && data.days is map
+        && isMarkedOn(data.days, dueDay(reading));
+    }
+
+    function isMarkedOn(days, first) {
+      let keys = [string(first), string(first + 1), string(first + 2), string(first + 3),
+                  string(first + 4), string(first + 5), string(first + 6)];
+      return days.keys().hasOnly(keys[0:7 - weekday(first)])
+        && isDayMarks(days.get(keys[0], null)) && isDayMarks(days.get(keys[1], null))
+        && isDayMarks(days.get(keys[2], null)) && isDayMarks(days.get(keys[3], null))
+        && isDayMarks(days.get(keys[4], null)) && isDayMarks(days.get(keys[5], null))
+        && isDayMarks(days.get(keys[6], null));
+    }
+
+    function isDayMarks(marks) {
+      return marks == null || (marks is string && marks.matches('[-po]{288}'));
     }
 
     function countsOwnFinish(c, before, after) {

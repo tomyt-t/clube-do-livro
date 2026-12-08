@@ -1,0 +1,420 @@
+/*
+ * A week as in a calendar app: days across, hours down. Things on a day are
+ * placed in minutes (--from, --length) and drawn with --hour.
+ */
+.week {
+  --hour: 2.5rem;
+  --gutter-width: 2.5rem;
+  --grid: var(--gutter-width) repeat(var(--days), minmax(0, 1fr));
+
+  position: relative;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+/* Phones: the week from edge to edge, for the widest days. */
+@media (max-width: 47.99rem) {
+  .week {
+    --gutter-width: 2.125rem;
+
+    margin-inline: calc(var(--gutter) * -1);
+    border-inline: 0;
+  }
+}
+
+.scroller {
+  position: relative;
+  max-block-size: min(38rem, 70dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* ------------------------------------------------------------- day heads */
+
+.heads {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 7;
+  display: grid;
+  grid-template-columns: var(--grid);
+  border-block-end: 1px solid var(--line-2);
+  background: var(--surface);
+}
+
+.head {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 0.1875rem;
+  min-inline-size: 0;
+  padding: 0.5rem 0.125rem 0.4375rem;
+  border-inline-start: 1px solid var(--line);
+}
+
+.weekday {
+  color: var(--ink-2);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.number {
+  display: grid;
+  place-items: center;
+  inline-size: 1.875rem;
+  block-size: 1.875rem;
+  border-radius: var(--radius);
+  font-size: 1.125rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.today .number {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.gone {
+  color: var(--ink-2);
+  opacity: 0.6;
+}
+
+.tag {
+  color: var(--accent);
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+/* ------------------------------------------------------------------ body */
+
+.body {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--grid);
+  block-size: calc(24 * var(--hour));
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: pan-y;
+}
+
+.hours {
+  position: relative;
+}
+
+.hour {
+  position: absolute;
+  inset-block-start: calc(var(--at) * var(--hour));
+  inset-inline-end: 0.375rem;
+  translate: 0 -50%;
+  color: var(--ink-2);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.column {
+  position: relative;
+  min-inline-size: 0;
+  border-inline-start: 1px solid var(--line);
+  background-image: linear-gradient(to bottom, var(--line) 1px, transparent 1px);
+  background-size: 100% var(--hour);
+  cursor: cell;
+}
+
+.past,
+.shade,
+.now,
+.slot,
+.ghost {
+  position: absolute;
+  inset-block-start: calc(var(--from) * var(--hour) / 60);
+  block-size: calc(var(--length) * var(--hour) / 60);
+}
+
+/* Over: hatched, as nothing can be marked there. */
+.past {
+  inset-inline: 0;
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--ink) 9%, transparent) 0 1px,
+    transparent 1px 7px
+  );
+  pointer-events: none;
+}
+
+/* Others who can: the more of them, the greener. */
+.shade {
+  inset-inline: 0;
+  background: color-mix(in srgb, var(--yes) calc(10% + var(--share) * 42%), transparent);
+  pointer-events: none;
+}
+
+.count {
+  position: absolute;
+  inset-block-start: 0.1875rem;
+  inset-inline-end: 0.1875rem;
+  color: var(--yes);
+  font-size: 0.625rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.now {
+  inset-inline: 0;
+  z-index: 4;
+  block-size: 0;
+  border-block-start: 2px solid var(--no);
+  pointer-events: none;
+}
+
+.now::before {
+  position: absolute;
+  inset-block-start: -0.25rem;
+  inset-inline-start: -0.25rem;
+  inline-size: 0.375rem;
+  block-size: 0.375rem;
+  background: var(--no);
+  content: '';
+}
+
+/* ------------------------------------------------------- the member's own */
+
+/* Inset on the right: a strip of others' shade stays in sight beside it. */
+.slot,
+.ghost {
+  inset-inline: 0.1875rem 0.625rem;
+  overflow: hidden;
+  border-radius: var(--radius);
+}
+
+@media (max-width: 47.99rem) {
+  .slot,
+  .ghost {
+    inset-inline: 0.125rem 0.375rem;
+  }
+}
+
+.slot {
+  z-index: 2;
+  /* A button centres what it holds; a slot reads from its top, as in calendar apps. */
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: grab;
+  container-type: size;
+}
+
+.presencial {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* Online: the same blue, light and striped, so it reads without colour too. */
+.online {
+  background:
+    repeating-linear-gradient(
+      135deg,
+      transparent 0 6px,
+      color-mix(in srgb, var(--accent) 14%, transparent) 6px 8px
+    ),
+    var(--accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  color: var(--accent);
+}
+
+.slot:focus-visible,
+.selected {
+  z-index: 3;
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.lifted {
+  z-index: 5;
+  opacity: 0.92;
+  box-shadow: 0 12px 24px -12px rgb(10 14 30 / 0.6);
+  cursor: grabbing;
+}
+
+.goneSlot {
+  opacity: 0.5;
+}
+
+.label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.25rem;
+  padding: 0.25rem 0.3125rem;
+  font-size: 0.6875rem;
+  font-weight: 650;
+  line-height: 1.15;
+  pointer-events: none;
+}
+
+.icon {
+  flex: none;
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+}
+
+.span {
+  min-inline-size: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Narrow or short: the icon says enough; the editor has the times. */
+@container (max-width: 4.75rem) {
+  .label {
+    flex-direction: column;
+  }
+}
+
+@container (max-width: 2.75rem) or (max-height: 1.75rem) {
+  .span {
+    display: none;
+  }
+}
+
+@container (max-width: 2.75rem) and (max-height: 1.25rem) {
+  .icon {
+    display: none;
+  }
+}
+
+/* The edges that resize: a bar shows on a mouse over the slot, or on the one being edited. */
+.grip {
+  position: absolute;
+  inset-inline: 0;
+  z-index: 1;
+  block-size: 0.5rem;
+  cursor: ns-resize;
+}
+
+.gripStart {
+  inset-block-start: 0;
+}
+
+.gripEnd {
+  inset-block-end: 0;
+}
+
+.grip::after {
+  position: absolute;
+  inset-inline-start: 50%;
+  inline-size: 1rem;
+  block-size: 3px;
+  translate: -50% 0;
+  background: currentColor;
+  content: '';
+  opacity: 0;
+}
+
+.gripStart::after {
+  inset-block-start: 2px;
+}
+
+.gripEnd::after {
+  inset-block-end: 2px;
+}
+
+.slot:hover .grip::after,
+.selected .grip::after {
+  opacity: 0.7;
+}
+
+/* Fingers need room: the edges of the slot being edited are larger. */
+@media (pointer: coarse) {
+  .selected .grip {
+    block-size: 1rem;
+  }
+}
+
+.ghost {
+  z-index: 5;
+  padding: 0.25rem 0.3125rem;
+  border: 1.5px dashed var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  pointer-events: none;
+}
+
+/* ------------------------------------------------- cards beside a stretch */
+
+.beside {
+  --width: 17.5rem;
+  --column: calc((100% - var(--gutter-width)) / var(--days));
+
+  position: absolute;
+  z-index: 8;
+  inset-inline-start: clamp(0px, var(--x), calc(100% - var(--width)));
+}
+
+.right {
+  --x: calc(var(--gutter-width) + var(--column) * (var(--position) + 1) + 0.375rem);
+}
+
+.left {
+  --x: calc(var(--gutter-width) + var(--column) * var(--position) - 0.375rem - var(--width));
+}
+
+.downward {
+  inset-block-start: calc(var(--from) * var(--hour) / 60);
+}
+
+.upward {
+  inset-block-start: calc(var(--to) * var(--hour) / 60);
+  translate: 0 -100%;
+}
+
+/* Who can at the time under the mouse. */
+.card {
+  --width: 13rem;
+
+  inline-size: var(--width);
+  padding: 0.625rem 0.75rem 0.6875rem;
+  border-block-start: 2px solid var(--yes);
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px var(--line-2),
+    0 16px 32px -18px rgb(10 14 30 / 0.45);
+  font-size: var(--text-sm);
+  pointer-events: none;
+}
+
+.cardHead {
+  margin-block-end: 0.375rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.cardPeople {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0;
+  list-style: none;
+}
+
+.cardPeople li {
+  display: flex;
+  align-items: center;
+  gap: 0.4375rem;
+}
+
+.cardPeople svg {
+  flex: none;
+  color: var(--yes);
+}

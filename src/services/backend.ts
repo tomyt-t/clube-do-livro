@@ -1,3 +1,4 @@
+import type { AvailabilitySlot, MemberAvailability } from '@/domain/availability';
 import type { PdfLanguage } from '@/domain/pdf';
 import type { ConflictGroup, DuplicateFindings, Merged } from '@/domain/review';
 import type {
@@ -175,6 +176,20 @@ export interface ClubPort {
    * the organizer sets or corrects it at any time (it moves the calendar).
    */
   setReadingPages(input: { cycleId: CycleId; pages: number }): Promise<void>;
+  /**
+   * When each member can meet to close the book being read: everyone's, for
+   * the whole club to see (see `domain/availability.ts`).
+   */
+  watchAvailability(cycleId: CycleId, subscriber: Subscriber<MemberAvailability[]>): Unsubscribe;
+  /**
+   * Replaces the member's own availability, while the book is read and only
+   * on the days its meeting can be (see `meetingDays`).
+   */
+  saveAvailability(input: {
+    cycleId: CycleId;
+    uid: MemberId;
+    slots: readonly AvailabilitySlot[];
+  }): Promise<void>;
 }
 
 // ------------------------------------------------------------------- flow

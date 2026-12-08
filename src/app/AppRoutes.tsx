@@ -5,6 +5,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { AdminPage } from '@/features/admin/AdminPage';
 import { ElectionPage } from '@/features/election/ElectionPage';
 import { HistoryPage } from '@/features/history/HistoryPage';
+import { MeetingsPage } from '@/features/meetings/MeetingsPage';
 import { ReadingPage } from '@/features/reading/ReadingPage';
 
 import { PATHS } from './paths';
@@ -29,6 +30,7 @@ export function AppRoutes() {
       >
         <Routes location={location}>
           <Route path={PATHS.reading} element={<ReadingPage />} />
+          <Route path={PATHS.meetings} element={<MeetingsPage />} />
           <Route path={PATHS.election} element={<ElectionPage />} />
           <Route path={PATHS.history} element={<HistoryPage />} />
           <Route path={PATHS.admin} element={<AdminPage />} />
