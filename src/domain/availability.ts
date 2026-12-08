@@ -37,6 +37,13 @@ export const SNAP_MINUTES = 15;
 /** A new slot made with a click, without dragging. */
 export const DEFAULT_SLOT_MINUTES = 60;
 
+/**
+ * The hours a meeting can be marked in, in minutes after midnight: from 8:00
+ * to 22:00. The rules check the same hours (`isDayMarks` in firestore.rules):
+ * change both together.
+ */
+export const MEETING_HOURS = { start: 8 * 60, end: 22 * 60 } as const;
+
 const HOUR_MS = 60 * 60 * 1000;
 
 /**
@@ -61,23 +68,30 @@ export function clubMinuteOf(moment: Date): { day: number; minute: number } {
   return { day, minute: Math.floor((moment.getTime() - momentOf(day, 0).getTime()) / 60_000) };
 }
 
+/** `minute`, kept to the meeting hours. */
+function withinHours(minute: number): number {
+  return Math.min(Math.max(minute, MEETING_HOURS.start), MEETING_HOURS.end);
+}
+
 /**
- * The first minute of a day still ahead of `now`, on the dragging step: 0
- * for a day to come, the whole day for one gone by. Nobody marks the past.
+ * The first minute of a day that can still be marked, on the dragging step:
+ * the start of the meeting hours on a day to come, their end on one gone by.
+ * Nobody marks the past.
  */
 export function firstOpenMinute(day: number, now: Date): number {
   const today = clubMinuteOf(now);
-  if (day > today.day) return 0;
-  if (day < today.day) return DAY_MINUTES;
-  return Math.min(Math.ceil((today.minute + 1) / SNAP_MINUTES) * SNAP_MINUTES, DAY_MINUTES);
+  if (day > today.day) return MEETING_HOURS.start;
+  if (day < today.day) return MEETING_HOURS.end;
+  return withinHours(Math.ceil((today.minute + 1) / SNAP_MINUTES) * SNAP_MINUTES);
 }
 
 // ----------------------------------------------------------------- stored form
 
 /**
  * How a day is stored: one mark per 5 minutes from midnight, `-` for none,
- * `p` in person, `o` online (288 marks). Days with nothing marked are left
- * out. `isAvailability` in firestore.rules checks exactly this.
+ * `p` in person, `o` online (288 marks), and none outside the meeting hours.
+ * Days with nothing marked are left out. `isAvailability` in firestore.rules
+ * checks exactly this.
  */
 export type StoredDays = Record<string, string>;
 
@@ -88,11 +102,12 @@ const DAY_PATTERN = new RegExp(`^[-po]{${String(DAY_MARKS)}}$`);
 /** A stretch of the same mark: one slot. */
 const RUN = /p+|o+/g;
 
+/** The mark a minute falls on, kept to the meeting hours. */
 function markIndex(minute: number): number {
-  return Math.min(Math.max(Math.round(minute / SLOT_MINUTES), 0), DAY_MARKS);
+  return Math.round(withinHours(minute) / SLOT_MINUTES);
 }
 
-/** The stored form. Where slots overlap, the later one wins. */
+/** The stored form, within the meeting hours. Where slots overlap, the later one wins. */
 export function encodeDays(slots: readonly AvailabilitySlot[]): StoredDays {
   const days = new Map<number, string[]>();
   for (const slot of slots) {
@@ -110,14 +125,19 @@ function isDayMarks(marks: unknown): marks is string {
   return typeof marks === 'string' && DAY_PATTERN.test(marks);
 }
 
-/** One stored day's slots; none if the day or its marks are malformed. */
+/**
+ * One stored day's slots within the meeting hours; none if the day or its
+ * marks are malformed.
+ */
 function decodeDay(key: string, marks: unknown): AvailabilitySlot[] {
   const day = Number(key);
   if (!Number.isInteger(day) || !isDayMarks(marks)) return [];
-  return [...marks.matchAll(RUN)].map((run) => ({
+  const first = markIndex(MEETING_HOURS.start);
+  const hours = marks.slice(first, markIndex(MEETING_HOURS.end));
+  return [...hours.matchAll(RUN)].map((run) => ({
     day,
-    start: run.index * SLOT_MINUTES,
-    end: (run.index + run[0].length) * SLOT_MINUTES,
+    start: (first + run.index) * SLOT_MINUTES,
+    end: (first + run.index + run[0].length) * SLOT_MINUTES,
     mode: run[0].startsWith(MARK.presencial) ? 'presencial' : 'online',
   }));
 }
@@ -133,8 +153,8 @@ function sortSlots(slots: AvailabilitySlot[]): AvailabilitySlot[] {
 }
 
 /**
- * Slots as they will be stored: on 5-minute marks, within their day, without
- * overlaps. Touching slots of the same kind become one; where slots of
+ * Slots as they will be stored: on 5-minute marks, within the meeting hours,
+ * without overlaps. Touching slots of the same kind become one; where slots of
  * different kinds overlap, the later one wins.
  */
 export function normalizeSlots(slots: readonly AvailabilitySlot[]): AvailabilitySlot[] {

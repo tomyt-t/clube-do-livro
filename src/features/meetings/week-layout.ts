@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 
 import {
-  DAY_MINUTES,
+  MEETING_HOURS,
   overlapsOn,
   type AvailabilitySlot,
   type MemberAvailability,
@@ -12,27 +12,37 @@ import styles from './AvailabilityWeek.module.css';
 import { cellOf, type Hold, type Part, type WeekPoint } from './calendar-edit';
 
 /**
- * Where things go on the week and what the pointer is on. Columns are laid
- * out in minutes: CSS turns them into lengths with `--hour`.
+ * Where things go on the week and what the pointer is on. A column is the
+ * meeting hours of its day, laid out in minutes from their start: CSS turns
+ * them into lengths with `--hour`.
  */
 
-/** A stretch of a day's column, from a minute, so many minutes long. */
+/** The hours down the week, from the first to the last of the meeting hours. */
+export const WEEK_HOURS = {
+  first: MEETING_HOURS.start / 60,
+  count: (MEETING_HOURS.end - MEETING_HOURS.start) / 60,
+};
+
+/** A stretch of a day's column, from a minute after midnight, so many minutes long. */
 export function placed(from: number, length: number): CSSProperties {
-  return { '--from': from, '--length': length } as CSSProperties;
+  return { '--from': from - MEETING_HOURS.start, '--length': length } as CSSProperties;
 }
 
-/** The week's own lengths: its number of days, for the grid's columns. */
+/** The week's own lengths: its days across, for the grid's columns, and its hours down. */
 export function weekStyle(days: readonly number[]): CSSProperties {
-  return { '--days': days.length } as CSSProperties;
+  return { '--days': days.length, '--hours': WEEK_HOURS.count } as CSSProperties;
 }
 
 /** The evening, where the week opens when nobody marked earlier. */
 const EVENING_MINUTE = 18 * 60;
 
-/** The hour the week opens at: one before the earliest anyone marked, or before the evening. */
+/**
+ * The hour the week opens at, counted from its top: the one before the
+ * earliest anyone marked, or before the evening.
+ */
 export function firstHourOf(slots: readonly AvailabilitySlot[]): number {
   const first = slots.reduce((earliest, slot) => Math.min(earliest, slot.start), EVENING_MINUTE);
-  return Math.max(0, Math.floor(first / 60) - 1);
+  return Math.max(0, Math.floor(first / 60) - 1 - WEEK_HOURS.first);
 }
 
 /** The pointer on the week: the nearest day's column across, the minute down. */
@@ -47,7 +57,8 @@ export function pointOn(week: HTMLElement | null, x: number, y: number): WeekPoi
   }
   if (!nearest || nearest.rect.height <= 0) return null;
   const { day, rect } = nearest;
-  return { day, minute: ((y - rect.top) / rect.height) * DAY_MINUTES };
+  const hours = MEETING_HOURS.end - MEETING_HOURS.start;
+  return { day, minute: MEETING_HOURS.start + ((y - rect.top) / rect.height) * hours };
 }
 
 /** A slot's edge resizes it when its grips are on; anywhere else moves it. */
@@ -121,6 +132,10 @@ export function besideDay(
       left ? styles.left : styles.right,
       start >= LATE_MINUTE ? styles.upward : styles.downward,
     ].join(' '),
-    style: { '--position': position, '--from': start, '--to': end } as CSSProperties,
+    style: {
+      '--position': position,
+      '--from': start - MEETING_HOURS.start,
+      '--to': end - MEETING_HOURS.start,
+    } as CSSProperties,
   };
 }

@@ -1,7 +1,11 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { AvailabilitySlot, MemberAvailability } from '@/domain/availability';
+import {
+  MEETING_HOURS,
+  type AvailabilitySlot,
+  type MemberAvailability,
+} from '@/domain/availability';
 import { clubDay } from '@/domain/schedule';
 import type { CycleId } from '@/domain/types';
 import type { DemoBackend } from '@/services/demo';
@@ -134,6 +138,15 @@ describe('MeetingsPage', () => {
     expect(to).toHaveAttribute('aria-invalid', 'true');
 
     await user.clear(to);
+    await user.type(to, '23h{Enter}');
+    expect(within(editor).getByText('Termine até as 22:00.')).toBeInTheDocument();
+
+    const from = within(editor).getByLabelText('Das');
+    await user.clear(from);
+    await user.type(from, '7h{Enter}');
+    expect(within(editor).getByText('Comece a partir das 08:00.')).toBeInTheDocument();
+
+    await user.clear(to);
     await user.type(to, 'noite{Enter}');
     expect(within(editor).getByText('Use horas e minutos, como 19:30.')).toBeInTheDocument();
     expect(
@@ -214,14 +227,18 @@ describe('MeetingsPage', () => {
   });
 
   describe('with a mouse', () => {
-    /** Lays the week out: each day 100px wide, one pixel a minute from midnight. */
+    /**
+     * Lays the week out: each day 100px wide, one pixel a minute, so that
+     * `clientY` is the minute after midnight; a column starts at 8:00.
+     */
     function layOut() {
       vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
         this: HTMLElement,
       ) {
         const day = this.dataset.day;
         if (day === undefined) return new DOMRect(0, 0, 0, 0);
-        return new DOMRect((Number(day) - WEDNESDAY) * 100, 0, 100, 24 * 60);
+        const { start, end } = MEETING_HOURS;
+        return new DOMRect((Number(day) - WEDNESDAY) * 100, start, 100, end - start);
       });
     }
 

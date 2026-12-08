@@ -15,7 +15,12 @@ import {
 } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
 
-import { DAY_MARKS, type AvailabilitySlot } from '@/domain/availability';
+import {
+  DAY_MARKS,
+  MEETING_HOURS,
+  SLOT_MINUTES,
+  type AvailabilitySlot,
+} from '@/domain/availability';
 import { clubDay } from '@/domain/schedule';
 import { saveAvailability } from '@/services/firebase/member-writes';
 
@@ -82,7 +87,16 @@ const saveAs = (persona: Persona, slots: AvailabilitySlot[]) =>
 const rawAs = (persona: Persona, data: unknown, uid = persona.uid) =>
   setDoc(doc(dbAs(env, persona), 'cycles', CYCLE, 'availability', uid), data as object);
 
-const marks = (mark = 'p') => mark.repeat(DAY_MARKS);
+/** Marks before the meeting hours, and after them: always none. */
+const BEFORE = MEETING_HOURS.start / SLOT_MINUTES;
+const AFTER = DAY_MARKS - MEETING_HOURS.end / SLOT_MINUTES;
+
+/** A day's marks: `mark` all through the meeting hours, none outside them. */
+const marks = (mark = 'p') =>
+  `${'-'.repeat(BEFORE)}${mark.repeat(DAY_MARKS - BEFORE - AFTER)}${'-'.repeat(AFTER)}`;
+
+const markedAt = (day: string, index: number, mark: string) =>
+  `${day.slice(0, index)}${mark}${day.slice(index + 1)}`;
 
 describe('a member’s availability', () => {
   it('is written by the member, any day of the window, and rewritten', async () => {
@@ -91,7 +105,7 @@ describe('a member’s availability', () => {
       saveAs(ana, [
         evening(DUE),
         evening(DUE + 2, 'online'),
-        { ...evening(MEETING), end: 24 * 60 },
+        { ...evening(MEETING), start: MEETING_HOURS.start, end: MEETING_HOURS.end },
       ]),
     );
     await assertSucceeds(saveAs(ana, []));
@@ -136,12 +150,21 @@ describe('the shape of a member’s availability', () => {
 
   it('is one mark per five minutes, none, in person or online', async () => {
     const day = String(DUE);
-    await assertSucceeds(rawAs(ana, { days: { [day]: `${'-'.repeat(DAY_MARKS - 2)}po` } }));
+    await assertSucceeds(rawAs(ana, { days: { [day]: markedAt(marks('-'), BEFORE, 'o') } }));
     await assertFails(rawAs(ana, { days: { [day]: marks().slice(1) } }));
-    await assertFails(rawAs(ana, { days: { [day]: `${marks()}p` } }));
+    await assertFails(rawAs(ana, { days: { [day]: `${marks()}-` } }));
     await assertFails(rawAs(ana, { days: { [day]: marks('P') } }));
-    await assertFails(rawAs(ana, { days: { [day]: `${marks().slice(1)}x` } }));
+    await assertFails(rawAs(ana, { days: { [day]: markedAt(marks(), BEFORE, 'x') } }));
     await assertFails(rawAs(ana, { days: { [day]: 42 } }));
+  });
+
+  it('is marked only in the meeting hours, from 8:00 to 22:00', async () => {
+    const day = String(DUE);
+    await assertSucceeds(rawAs(ana, { days: { [day]: marks('o') } }));
+    await assertFails(rawAs(ana, { days: { [day]: markedAt(marks(), 0, 'p') } }));
+    await assertFails(rawAs(ana, { days: { [day]: markedAt(marks(), BEFORE - 1, 'p') } }));
+    await assertFails(rawAs(ana, { days: { [day]: markedAt(marks(), DAY_MARKS - AFTER, 'o') } }));
+    await assertFails(rawAs(ana, { days: { [day]: markedAt(marks(), DAY_MARKS - 1, 'o') } }));
   });
 
   it('keeps to the days from the last pages to the meeting', async () => {

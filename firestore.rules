@@ -618,7 +618,9 @@ service cloud.firestore {
     // closing meeting can be: from the day its last pages are due to the
     // Sunday of the meeting (meetingDays in src/domain/availability.ts).
     // Each day, keyed by its club day, is one mark per 5 minutes from
-    // midnight: `-` none, `p` in person, `o` online.
+    // midnight: `-` none, `p` in person, `o` online. Only the meeting hours,
+    // 8:00 to 22:00 (MEETING_HOURS in src/domain/availability.ts), can be
+    // marked: 96 marks before them and 24 after are always `-`.
 
     function isAvailability(reading, data) {
       return reading.status == 'reading' && hasPlan(reading)
@@ -637,7 +639,7 @@ service cloud.firestore {
     }
 
     function isDayMarks(marks) {
-      return marks == null || (marks is string && marks.matches('[-po]{288}'));
+      return marks == null || (marks is string && marks.matches('-{96}[-po]{168}-{24}'));
     }
 
     function countsOwnFinish(c, before, after) {

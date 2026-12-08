@@ -1,6 +1,6 @@
 import {
-  DAY_MINUTES,
   DEFAULT_SLOT_MINUTES,
+  MEETING_HOURS,
   normalizeSlots,
   SLOT_MINUTES,
   SNAP_MINUTES,
@@ -10,9 +10,13 @@ import {
 
 /**
  * What editing on the week does to a member's slots, apart from the screen.
- * Every edit stays inside its day and never starts before the day opens
- * (`EarliestOn`: now, on today's column); dragging lands on quarter hours.
+ * Every edit stays inside its day's meeting hours and never starts before
+ * the day opens (`EarliestOn`: the start of those hours, or now on today's
+ * column); dragging lands on quarter hours.
  */
+
+/** The last minute a slot can reach. */
+const LATEST = MEETING_HOURS.end;
 
 /** The first minute of a club day that can still be marked (see `firstOpenMinute`). */
 export type EarliestOn = (day: number) => number;
@@ -34,14 +38,15 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
 }
 
-/** The quarter hour a minute falls in: the cell under the pointer. */
+/** The quarter hour a minute falls in, within the meeting hours: the cell under the pointer. */
 export function cellOf(minute: number): number {
-  return clamp(Math.floor(minute / SNAP_MINUTES), 0, DAY_MINUTES / SNAP_MINUTES - 1);
+  const first = MEETING_HOURS.start / SNAP_MINUTES;
+  return clamp(Math.floor(minute / SNAP_MINUTES), first, LATEST / SNAP_MINUTES - 1);
 }
 
-/** The nearest quarter hour, for edges and moves. */
+/** The nearest quarter hour within the meeting hours, for edges and moves. */
 export function snapped(minute: number): number {
-  return clamp(Math.round(minute / SNAP_MINUTES) * SNAP_MINUTES, 0, DAY_MINUTES);
+  return clamp(Math.round(minute / SNAP_MINUTES) * SNAP_MINUTES, MEETING_HOURS.start, LATEST);
 }
 
 /**
@@ -57,7 +62,7 @@ export function drawnSlot(
   const start = Math.max(Math.min(from, to) * SNAP_MINUTES, earliestOn(day));
   const drawn =
     from === to ? start + DEFAULT_SLOT_MINUTES : (Math.max(from, to) + 1) * SNAP_MINUTES;
-  const end = Math.min(Math.max(drawn, start + SNAP_MINUTES), DAY_MINUTES);
+  const end = Math.min(Math.max(drawn, start + SNAP_MINUTES), LATEST);
   return end - start >= SNAP_MINUTES ? { day, start, end, mode } : null;
 }
 
@@ -69,8 +74,8 @@ export function movedSlot(
 ): AvailabilitySlot {
   const length = slot.end - slot.start;
   const earliest = earliestOn(to.day);
-  if (earliest > DAY_MINUTES - length) return slot;
-  const start = clamp(to.minute, earliest, DAY_MINUTES - length);
+  if (earliest > LATEST - length) return slot;
+  const start = clamp(to.minute, earliest, LATEST - length);
   return { ...slot, day: to.day, start, end: start + length };
 }
 
@@ -85,15 +90,15 @@ export function resizedSlot(
   earliestOn: EarliestOn,
 ): AvailabilitySlot {
   if (edge === 'end') {
-    return { ...slot, end: clamp(snapped(minute), slot.start + SNAP_MINUTES, DAY_MINUTES) };
+    return { ...slot, end: clamp(snapped(minute), slot.start + SNAP_MINUTES, LATEST) };
   }
   const lowest = Math.min(earliestOn(slot.day), slot.start);
   return { ...slot, start: clamp(snapped(minute), lowest, slot.end - SNAP_MINUTES) };
 }
 
-/** `slot` from a typed `start`; one past its end keeps the slot's length, within the day. */
+/** `slot` from a typed `start`; one past its end keeps the slot's length, within the meeting hours. */
 export function startingAt(slot: AvailabilitySlot, start: number): AvailabilitySlot {
-  const end = start < slot.end ? slot.end : Math.min(start + (slot.end - slot.start), DAY_MINUTES);
+  const end = start < slot.end ? slot.end : Math.min(start + (slot.end - slot.start), LATEST);
   return { ...slot, start, end: Math.max(end, start + SLOT_MINUTES) };
 }
 
@@ -140,7 +145,7 @@ function openHours(
 ): AvailabilitySlot[] {
   return days.flatMap((day) => {
     const first = earliestOn(day) / SNAP_MINUTES;
-    const count = Math.max((DAY_MINUTES - DEFAULT_SLOT_MINUTES) / SNAP_MINUTES - first + 1, 0);
+    const count = Math.max((LATEST - DEFAULT_SLOT_MINUTES) / SNAP_MINUTES - first + 1, 0);
     return Array.from({ length: count }, (_, index) => {
       const start = (first + index) * SNAP_MINUTES;
       return { day, start, end: start + DEFAULT_SLOT_MINUTES, mode };

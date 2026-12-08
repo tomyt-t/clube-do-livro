@@ -20,7 +20,7 @@ import type { MemberId } from '@/domain/types';
 import styles from './AvailabilityWeek.module.css';
 import { dragOf, dragView, type Drag, type EarliestOn, type Hold } from './calendar-edit';
 import { useWeekPointer } from './use-week-pointer';
-import { firstHourOf, holdAt, overlapAt, overlapsByDay } from './week-layout';
+import { firstHourOf, holdAt, overlapAt, overlapsByDay, WEEK_HOURS } from './week-layout';
 import { DayColumn, DayHeads, HourMarks, HoverCard } from './WeekParts';
 
 /** The week opens on the hours people marked; the refs are for its scroller and its days. */
@@ -30,9 +30,8 @@ function useOpeningHour(marked: () => AvailabilitySlot[]) {
   const [hour] = useState(() => firstHourOf(marked()));
   useEffect(() => {
     const element = scroller.current;
-    const hourHeight = (body.current?.offsetHeight ?? 0) / 24;
-    // A third of an hour more, so its label shows whole under the day heads.
-    if (element) element.scrollTop = Math.max(hour - 1 / 3, 0) * hourHeight;
+    const hourHeight = (body.current?.offsetHeight ?? 0) / WEEK_HOURS.count;
+    if (element) element.scrollTop = hour * hourHeight;
   }, [hour]);
   return { scroller, body };
 }

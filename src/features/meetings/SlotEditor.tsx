@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, type CSSProperties, type RefObject } from 'react';
 
 import {
-  DAY_MINUTES,
   formatClock,
+  MEETING_HOURS,
   type Alongside,
   type AvailabilitySlot,
 } from '@/domain/availability';
@@ -46,7 +46,7 @@ function DayField({ slot, days, earliestOn, onChange }: DayFieldProps) {
         {days.map((day) => {
           const { weekday, number } = dayHead(day);
           return (
-            <option key={day} value={day} disabled={earliestOn(day) >= DAY_MINUTES}>
+            <option key={day} value={day} disabled={earliestOn(day) >= MEETING_HOURS.end}>
               {weekday} {number}
             </option>
           );
@@ -56,9 +56,20 @@ function DayField({ slot, days, earliestOn, onChange }: DayFieldProps) {
   );
 }
 
+const OPENS = formatClock(MEETING_HOURS.start);
+const CLOSES = formatClock(MEETING_HOURS.end);
+
+/** Why a typed start cannot be used, if it cannot: the meeting hours, then the past. */
 function startProblem(start: number, earliest: number): string | null {
-  if (start >= DAY_MINUTES) return 'Comece antes da meia-noite.';
+  if (start < MEETING_HOURS.start) return `Comece a partir das ${OPENS}.`;
+  if (start >= MEETING_HOURS.end) return `Comece antes das ${CLOSES}.`;
   return start < earliest ? 'Esse horário já passou.' : null;
+}
+
+/** Why a typed end cannot be used, if it cannot. */
+function endProblem(end: number, start: number): string | null {
+  if (end > MEETING_HOURS.end) return `Termine até as ${CLOSES}.`;
+  return end <= start ? `Termine depois das ${formatClock(start)}.` : null;
 }
 
 /** From and to, typed. */
@@ -77,14 +88,14 @@ function SlotTimes({
     return problem;
   };
   const setEnd = (end: number) => {
-    if (end <= slot.start) return `Termine depois das ${formatClock(slot.start)}.`;
-    onChange({ ...slot, end });
-    return null;
+    const problem = endProblem(end, slot.start);
+    if (!problem) onChange({ ...slot, end });
+    return problem;
   };
   return (
     <div className={styles.times}>
       <TimeField label="Das" value={slot.start} onCommit={setStart} />
-      <TimeField label="Até" value={slot.end} onCommit={setEnd} endOfDay />
+      <TimeField label="Até" value={slot.end} onCommit={setEnd} />
     </div>
   );
 }

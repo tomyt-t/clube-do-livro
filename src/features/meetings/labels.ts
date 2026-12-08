@@ -2,6 +2,7 @@ import type { ComponentType, SVGProps } from 'react';
 
 import {
   formatClock,
+  MEETING_HOURS,
   MEETING_MODES,
   momentOf,
   type AvailabilitySlot,
@@ -67,12 +68,21 @@ export function modesOf(people: readonly { mode: MeetingMode }[]): string {
     .join(' · ');
 }
 
-/** What the week covers, said for the page: from the last pages to the meeting. */
+/** "8h", or "8h30" off the hour. */
+function hourName(minute: number): string {
+  const rest = minute % 60;
+  return `${String(Math.floor(minute / 60))}h${rest ? String(rest).padStart(2, '0') : ''}`;
+}
+
+/** "das 8h às 22h": the meeting hours. */
+const HOURS_NAME = `das ${hourName(MEETING_HOURS.start)} às ${hourName(MEETING_HOURS.end)}`;
+
+/** What the week covers, said for the page: from the last pages to the meeting, in the meeting hours. */
 export function windowOf(days: readonly number[]): string {
   const first = days[0] ?? 0;
   const last = days.at(-1) ?? first;
   if (first === last) {
-    return 'Marque quando você pode no dia da reunião, quando vencem as últimas páginas.';
+    return `Marque quando você pode no dia da reunião, quando vencem as últimas páginas, ${HOURS_NAME}.`;
   }
-  return `Marque quando você pode de ${dayName(first)}, quando vencem as últimas páginas, a ${dayName(last)}, o dia da reunião.`;
+  return `Marque quando você pode de ${dayName(first)}, quando vencem as últimas páginas, a ${dayName(last)}, o dia da reunião, sempre ${HOURS_NAME}.`;
 }

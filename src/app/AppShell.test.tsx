@@ -30,7 +30,7 @@ describe('AppShell', () => {
       within(nav)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Lendo', 'Reuniões', 'Votação', 'Histórico']);
+    ).toEqual(['Lendo', 'Votação', 'Histórico', 'Reuniões']);
     expect(screen.getByRole('button', { name: 'Conta' })).toBeInTheDocument();
   });
 

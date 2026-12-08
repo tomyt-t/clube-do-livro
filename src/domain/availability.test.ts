@@ -9,6 +9,7 @@ import {
   encodeDays,
   firstOpenMinute,
   formatClock,
+  MEETING_HOURS,
   meetingDays,
   momentOf,
   normalizeSlots,
@@ -51,13 +52,19 @@ describe('club time', () => {
     expect(clubMinuteOf(brt('2026-12-19T23:45:00'))).toEqual({ day: DAY, minute: 23 * 60 + 45 });
   });
 
-  it('opens days still ahead, the rest of today from the next quarter hour, and no past day', () => {
+  it('opens days still ahead at 8:00, the rest of today from the next quarter hour, and no past day', () => {
     const now = brt('2026-12-19T14:07:00');
-    expect(firstOpenMinute(DAY + 1, now)).toBe(0);
+    expect(firstOpenMinute(DAY + 1, now)).toBe(8 * 60);
     expect(firstOpenMinute(DAY, now)).toBe(14 * 60 + 15);
     expect(firstOpenMinute(DAY, brt('2026-12-19T14:00:00'))).toBe(14 * 60 + 15);
-    expect(firstOpenMinute(DAY - 1, now)).toBe(24 * 60);
-    expect(firstOpenMinute(DAY, brt('2026-12-19T23:50:00'))).toBe(24 * 60);
+    expect(firstOpenMinute(DAY - 1, now)).toBe(22 * 60);
+  });
+
+  it('keeps today to the meeting hours, from 8:00 to 22:00', () => {
+    expect(MEETING_HOURS).toEqual({ start: 8 * 60, end: 22 * 60 });
+    expect(firstOpenMinute(DAY, brt('2026-12-19T06:30:00'))).toBe(8 * 60);
+    expect(firstOpenMinute(DAY, brt('2026-12-19T21:50:00'))).toBe(22 * 60);
+    expect(firstOpenMinute(DAY, brt('2026-12-19T23:50:00'))).toBe(22 * 60);
   });
 });
 
@@ -76,9 +83,22 @@ describe('the stored form', () => {
     const slots: AvailabilitySlot[] = [
       slot('08:00', '09:00', 'online', DAY + 1),
       slot('19:00', '20:00'),
-      slot('22:00', '24:00', 'online'),
+      slot('20:30', '22:00', 'online'),
     ];
     expect(decodeDays(encodeDays(slots))).toEqual([slots[1], slots[2], slots[0]]);
+  });
+
+  it('marks nothing outside the meeting hours, and reads nothing there', () => {
+    const marks = encodeDays([slot('07:00', '09:00'), slot('21:30', '23:00', 'online')])[
+      String(DAY)
+    ];
+    expect(marks?.slice(0, 8 * 12)).toBe('-'.repeat(8 * 12));
+    expect(marks?.slice(22 * 12)).toBe('-'.repeat(2 * 12));
+    expect(decodeDays({ [DAY]: marks })).toEqual([
+      slot('08:00', '09:00'),
+      slot('21:30', '22:00', 'online'),
+    ]);
+    expect(decodeDays({ [DAY]: 'p'.repeat(DAY_MARKS) })).toEqual([slot('08:00', '22:00')]);
   });
 
   it('lets a later slot win where two overlap, and joins touching ones of a kind', () => {

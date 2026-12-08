@@ -28,14 +28,14 @@ type Times = [weekday: number, from: string, to: string, mode: MeetingMode];
 /** When four members can meet, from Monday (0) to Sunday (6); Marina and Lia have not said yet. */
 const MARKED: Record<MemberId, Times[]> = {
   rafa: [
-    [0, '19:00', '22:30', 'online'],
-    [1, '19:00', '22:30', 'online'],
-    [3, '19:00', '22:30', 'online'],
+    [0, '19:00', '22:00', 'online'],
+    [1, '19:00', '22:00', 'online'],
+    [3, '19:00', '22:00', 'online'],
     [5, '15:00', '19:00', 'presencial'],
     [6, '10:00', '13:00', 'presencial'],
   ],
   julia: [
-    [2, '19:30', '23:00', 'presencial'],
+    [2, '19:30', '22:00', 'presencial'],
     [4, '18:00', '22:00', 'presencial'],
     [5, '14:00', '18:00', 'presencial'],
     [6, '16:00', '20:00', 'online'],

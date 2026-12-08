@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   firstOpenMinute,
+  MEETING_HOURS,
   meetingDays,
   type AvailabilitySlot,
   type MemberAvailability,
@@ -115,7 +116,7 @@ describe('the demo’s meeting scenario', () => {
 
     const days = meetingDays(plan);
     expect(days.map(weekday)).toEqual([0, 1, 2, 3, 4, 5, 6]);
-    expect(firstOpenMinute(days[0] ?? 0, now)).toBe(0);
+    expect(firstOpenMinute(days[0] ?? 0, now)).toBe(MEETING_HOURS.start);
 
     const marked = await everyone(backend, 'ciclo-3');
     expect(marked.map(({ uid }) => uid)).toEqual(['rafa', 'julia', 'teo', 'bruno']);

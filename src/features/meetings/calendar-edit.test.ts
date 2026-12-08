@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { DAY_MINUTES, parseClock, type MeetingMode } from '@/domain/availability';
+import { MEETING_HOURS, parseClock, type MeetingMode } from '@/domain/availability';
 
 import {
   cellOf,
@@ -25,8 +25,10 @@ function slot(from: string, to: string, mode: MeetingMode = 'presencial', day = 
 }
 
 const at = (time: string) => parseClock(time) ?? -1;
-/** Every day open from midnight. */
-const open: EarliestOn = () => 0;
+/** Every day open from the start of the meeting hours, 8:00. */
+const open: EarliestOn = () => MEETING_HOURS.start;
+/** A day whose meeting hours are over. */
+const over: EarliestOn = () => MEETING_HOURS.end;
 /** Today (DAY) is open from 14:00; the days after, all day. */
 const afternoon: EarliestOn = (day) => (day === DAY ? at('14:00') : 0);
 
@@ -43,16 +45,21 @@ describe('drawing a slot', () => {
     expect(drawnSlot({ day: DAY, from: cell, to: cell }, 'presencial', open)).toEqual(
       slot('19:00', '20:00'),
     );
-    const late = cellOf(at('23:50'));
+    const late = cellOf(at('21:50'));
     expect(drawnSlot({ day: DAY, from: late, to: late }, 'presencial', open)).toEqual(
-      slot('23:45', '24:00'),
+      slot('21:45', '22:00'),
     );
+  });
+
+  it('keeps to the meeting hours, from 8:00 to 22:00', () => {
+    const stroke = { day: DAY, from: cellOf(at('06:00')), to: cellOf(at('23:30')) };
+    expect(drawnSlot(stroke, 'online', open)).toEqual(slot('08:00', '22:00', 'online'));
   });
 
   it('starts no earlier than the day opens, and gives up on a day gone by', () => {
     const stroke = { day: DAY, from: cellOf(at('13:00')), to: cellOf(at('13:20')) };
     expect(drawnSlot(stroke, 'presencial', afternoon)).toEqual(slot('14:00', '14:15'));
-    expect(drawnSlot(stroke, 'presencial', () => DAY_MINUTES)).toBeNull();
+    expect(drawnSlot(stroke, 'presencial', over)).toBeNull();
   });
 });
 
@@ -63,8 +70,11 @@ describe('moving and resizing', () => {
     expect(movedSlot(evening, { day: DAY + 1, minute: at('20:00') }, open)).toEqual(
       slot('20:00', '22:00', 'presencial', DAY + 1),
     );
-    expect(movedSlot(evening, { day: DAY, minute: at('23:00') }, open)).toEqual(
-      slot('22:00', '24:00'),
+    expect(movedSlot(evening, { day: DAY, minute: at('21:00') }, open)).toEqual(
+      slot('20:00', '22:00'),
+    );
+    expect(movedSlot(evening, { day: DAY, minute: at('06:00') }, open)).toEqual(
+      slot('08:00', '10:00'),
     );
     expect(movedSlot(evening, { day: DAY, minute: at('10:00') }, afternoon)).toEqual(
       slot('14:00', '16:00'),
@@ -72,7 +82,7 @@ describe('moving and resizing', () => {
   });
 
   it('stays put where it does not fit', () => {
-    expect(movedSlot(evening, { day: DAY, minute: 0 }, () => at('23:00'))).toBe(evening);
+    expect(movedSlot(evening, { day: DAY, minute: 0 }, () => at('21:00'))).toBe(evening);
   });
 
   it('resizes either edge on quarter hours, at least a quarter hour long', () => {
@@ -82,16 +92,21 @@ describe('moving and resizing', () => {
     expect(resizedSlot(evening, 'start', at('23:00'), open)).toEqual(slot('20:45', '21:00'));
   });
 
+  it('resizes no further than the meeting hours', () => {
+    expect(resizedSlot(evening, 'end', at('23:30'), open)).toEqual(slot('19:00', '22:00'));
+    expect(resizedSlot(evening, 'start', at('06:00'), open)).toEqual(slot('08:00', '21:00'));
+  });
+
   it('keeps a start already in the past, but pulls none into it', () => {
     const started = slot('13:00', '15:00');
     expect(resizedSlot(started, 'start', at('12:00'), afternoon)).toEqual(started);
     expect(resizedSlot(evening, 'start', at('12:00'), afternoon)).toEqual(slot('14:00', '21:00'));
   });
 
-  it('keeps the length when a typed start passes the end', () => {
+  it('keeps the length when a typed start passes the end, up to 22:00', () => {
     expect(startingAt(evening, at('20:00'))).toEqual(slot('20:00', '21:00'));
-    expect(startingAt(evening, at('22:00'))).toEqual(slot('22:00', '24:00'));
-    expect(startingAt(evening, at('23:55'))).toEqual(slot('23:55', '24:00'));
+    expect(startingAt(evening, at('21:00'))).toEqual(slot('21:00', '22:00'));
+    expect(startingAt(evening, at('21:55'))).toEqual(slot('21:55', '22:00'));
   });
 });
 
@@ -139,9 +154,9 @@ describe('a suggested slot', () => {
     const lastDay = [DAY + 2];
     const evening = [slot('19:00', '21:00', 'presencial', DAY + 2)];
     expect(suggestedSlot(lastDay, evening, 'presencial', open)).toEqual(
-      slot('00:00', '01:00', 'presencial', DAY + 2),
+      slot('08:00', '09:00', 'presencial', DAY + 2),
     );
-    expect(suggestedSlot(lastDay, [], 'presencial', () => DAY_MINUTES)).toBeNull();
+    expect(suggestedSlot(lastDay, [], 'presencial', over)).toBeNull();
   });
 });
 

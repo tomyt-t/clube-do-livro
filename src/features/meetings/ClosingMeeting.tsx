@@ -3,8 +3,8 @@ import { useCallback, useId, useMemo, useState } from 'react';
 import { splitTitle } from '@/domain/book';
 import {
   bestTimes,
-  DAY_MINUTES,
   firstOpenMinute,
+  MEETING_HOURS,
   meetingDays,
   type AvailabilitySlot,
   type MeetingMode,
@@ -85,7 +85,7 @@ function MeetingPlanner({ cycle, plan, everyone }: PlannerProps) {
     const result = withSlot(own.slots, null, next);
     change(result.slots, result.at);
   };
-  const over = days.every((day) => firstOpenMinute(day, now) >= DAY_MINUTES);
+  const over = days.every((day) => firstOpenMinute(day, now) >= MEETING_HOURS.end);
 
   return (
     <>

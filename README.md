@@ -40,8 +40,8 @@ colocar no ar está em [`docs/CONFIGURACAO.md`](docs/CONFIGURACAO.md).
   anexado; fica disponível até a leitura seguinte terminar (para quem ainda está acabando o livro,
   pelo Histórico) e então é apagado.
 - **Reunião de fechamento.** Na aba **Reuniões**, cada membro marca quando pode encontrar o
-  clube para fechar o livro, do dia em que vencem as últimas páginas (12 por dia) até o domingo
-  da reunião. Numa semana como a de um calendário, arrasta para marcar e para mover, puxa as
+  clube para fechar o livro, das 8h às 22h, do dia em que vencem as últimas páginas (12 por dia)
+  até o domingo da reunião. Numa semana como a de um calendário, arrasta para marcar e para mover, puxa as
   bordas para mudar o horário ou toca num horário para digitar as horas; cada horário é
   presencial ou online. Todos veem os horários de todos, e o site mostra onde mais gente pode.
 - **O clube anda sozinho.** A votação abre quando todos responderam, o resultado sai quando
@@ -72,8 +72,8 @@ Toda a segurança está em [`firestore.rules`](firestore.rules), com testes de a
   apagados, nem por quem organiza. A única troca possível: se quem organiza libera uma
   indicação repetida, ela sai da lista e só quem indicou pode responder de novo.
 - **Horários da reunião:** cada membro escreve só os próprios, só para os dias entre as últimas
-  páginas e a reunião, e só enquanto a leitura está em andamento; todos os membros leem os de
-  todos.
+  páginas e a reunião, só das 8h às 22h e só enquanto a leitura está em andamento; todos os
+  membros leem os de todos.
 - **Vencedor:** precisa seguir a regra do clube, e o servidor confere.
 - **PDF da leitura:** só membros leem; só quem indicou a leitura anexa, troca ou tira, e só até
   24 horas depois de anexar pela primeira vez (nem quem organiza mexe). Depois que a leitura

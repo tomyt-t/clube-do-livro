@@ -1,12 +1,12 @@
 import type { CSSProperties, KeyboardEvent } from 'react';
 
-import { DAY_MINUTES, type AvailabilitySlot, type Overlap } from '@/domain/availability';
+import { MEETING_HOURS, type AvailabilitySlot, type Overlap } from '@/domain/availability';
 import type { MemberId } from '@/domain/types';
 import { cx } from '@/ui/cx';
 
 import styles from './AvailabilityWeek.module.css';
 import { dayHead, MODES, shortSpanOf, slotName } from './labels';
-import { besideDay, placed } from './week-layout';
+import { besideDay, placed, WEEK_HOURS } from './week-layout';
 
 /** Where the club's clock is: a club day and minutes after its midnight. */
 interface Today {
@@ -43,14 +43,14 @@ export function DayHeads({ days, today, meetingDay }: DayHeadsProps) {
   );
 }
 
-const HOURS = Array.from({ length: 23 }, (_, index) => index + 1);
+const HOURS = Array.from({ length: WEEK_HOURS.count }, (_, index) => WEEK_HOURS.first + index);
 
-/** The hours down the side. */
+/** The hours down the side, each at the top of its row. */
 export function HourMarks() {
   return (
     <div className={styles.hours} aria-hidden="true">
-      {HOURS.map((hour) => (
-        <span key={hour} className={styles.hour} style={{ '--at': hour } as CSSProperties}>
+      {HOURS.map((hour, row) => (
+        <span key={hour} className={styles.hour} style={{ '--at': row } as CSSProperties}>
           {hour}h
         </span>
       ))}
@@ -118,10 +118,18 @@ function SlotBox({ slot, index, selected, lifted, gone, onKeyDown, onOpen }: Slo
   );
 }
 
-/** How much of a day is over: all of a day gone by, today up to now. */
+/** Up to when a day's meeting hours are over: all of a day gone by, today up to now. */
 function goneOf(day: number, today: Today): number {
-  if (day < today.day) return DAY_MINUTES;
-  return day === today.day ? today.minute : 0;
+  if (day < today.day) return MEETING_HOURS.end;
+  if (day > today.day) return MEETING_HOURS.start;
+  return Math.min(Math.max(today.minute, MEETING_HOURS.start), MEETING_HOURS.end);
+}
+
+/** Now, on today's column, while it is in the meeting hours. */
+function showsNow(day: number, today: Today): boolean {
+  return (
+    day === today.day && today.minute > MEETING_HOURS.start && today.minute < MEETING_HOURS.end
+  );
 }
 
 interface DayColumnProps {
@@ -140,17 +148,18 @@ interface DayColumnProps {
   onOpen: (index: number) => void;
 }
 
-/** A day, midnight to midnight: what is over, who else can, now, and the member's slots. */
+/** A day's meeting hours: what is over, who else can, now, and the member's slots. */
 export function DayColumn(props: DayColumnProps) {
   const { day, today, overlaps, othersCount, slots, selected, lifted, ghost } = props;
   const gone = goneOf(day, today);
+  const opens = MEETING_HOURS.start;
   return (
     <div data-day={day} className={styles.column}>
-      {gone > 0 && <div className={styles.past} style={placed(0, gone)} />}
+      {gone > opens && <div className={styles.past} style={placed(opens, gone - opens)} />}
       {(overlaps.get(day) ?? []).map((overlap) => (
         <Shade key={overlap.start} overlap={overlap} othersCount={othersCount} />
       ))}
-      {day === today.day && <div className={styles.now} style={placed(today.minute, 0)} />}
+      {showsNow(day, today) && <div className={styles.now} style={placed(today.minute, 0)} />}
       {slots.map(
         (slot, index) =>
           slot.day === day && (
